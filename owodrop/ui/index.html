@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>OWO DROP</title>
+<style>
+@font-face { font-family: Fredoka; src: url(fredoka.ttf); font-weight: 300 700; }
+:root { --sky1:#7cc4f0; --sky2:#cfe9fb; --sky3:#ffe6c7; --card:#ffffffd9; --edge:#ffffff; --navy:#1d2b53; --ink2:#4a5a7e; --orange:#ff8a3d; --rust:#c8481a; --pale:#e8f3fd; --good:#2e9b5f; --bar:#dfe9f5; }
+:root.night { --sky1:#0b1330; --sky2:#1b2650; --sky3:#4a3a5e; --card:#1a2448e6; --edge:#2c3a6a; --navy:#eef2ff; --ink2:#a8b4d8; --pale:#24305a; --bar:#2c3a6a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font: 15px/1.4 Fredoka, system-ui, sans-serif; color: var(--navy); user-select: none; }
+body { background: linear-gradient(180deg, var(--sky1), var(--sky2) 55%, var(--sky3)); overflow: hidden; }
+#sky { position: fixed; inset: 0; pointer-events: none; }
+.cloud { position: absolute; width: 140px; height: 38px; border-radius: 40px; background: #ffffff88; animation: drift linear infinite; }
+.cloud::before { content: ""; position: absolute; left: 30px; top: -20px; width: 60px; height: 50px; border-radius: 50%; background: inherit; }
+.night .cloud { background: #ffffff14; }
+@keyframes drift { from { transform: translateX(-200px); } to { transform: translateX(110vw); } }
+.star { position: absolute; width: 2px; height: 2px; background: #fff; border-radius: 50%; opacity: 0; }
+.night .star { opacity: .7; }
+#pilot { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+main { position: relative; z-index: 2; max-width: 760px; margin: 0 auto; padding: 26px 26px 18px; height: 100%; display: flex; flex-direction: column; overflow-y: auto; }
+header { display: flex; align-items: baseline; gap: 10px; }
+h1 { font-size: 34px; margin: 0; font-weight: 700; letter-spacing: .5px; color: var(--navy); text-shadow: 0 2px 0 #ffffff40; }
+h1 small { font-size: 15px; font-weight: 500; color: var(--rust); margin-left: 4px; }
+.me { margin-left: auto; font-size: 12px; color: var(--ink2); background: var(--card); border: 1px solid var(--edge); padding: 4px 11px; border-radius: 99px; }
+.label { font-size: 11px; letter-spacing: 1.4px; color: var(--ink2); font-weight: 600; margin: clamp(40px, 22vh, 190px) 0 8px; }
+#phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.phone { background: var(--card); border: 2px solid var(--edge); border-radius: 22px; padding: 18px; cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s; box-shadow: 0 6px 18px #1d2b5318; }
+.phone:hover { transform: translateY(-2px); }
+.phone.over { border: 2px dashed var(--orange); transform: scale(1.03); box-shadow: 0 10px 26px #ff8a3d40; }
+.phone b { display: block; font-size: 19px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone span { font-size: 13px; color: var(--ink2); }
+.phone .job { margin-top: 8px; color: var(--rust); font-weight: 500; font-size: 13px; }
+.phone svg { width: 34px; height: 34px; }
+/* phone tiles: plain cards like DROP's phone widgets, with a colour glow rising from the bottom edge (each phone its own) */
+.phone { --a: #ff8a3d; --b: #ffb48a; --c: #ffc66b; position: relative; overflow: hidden; padding: 13px 15px; border-radius: 18px; }
+.phone::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 62%; pointer-events: none;
+  background: linear-gradient(90deg, var(--a), var(--b), var(--c)); opacity: .55;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent); }
+.night .phone::before { opacity: .6; }
+.phone > * { position: relative; z-index: 1; }
+.phone svg { width: 24px; height: 24px; }
+.phone b { font-size: 16px; margin-top: 3px; }
+.phone span { font-size: 12px; }
+.phone .notebtn { margin-top: 7px; padding: 4px 11px; font-size: 12px; }
+.phone .job { margin-top: 6px; font-size: 12px; }
+/* tick several phones, then one drop goes to all of them */
+.pick { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--ink2); background: transparent; color: transparent; font-size: 12px; font-weight: 700; display: grid; place-items: center; z-index: 2; opacity: .6; }
+.pick:hover { opacity: 1; }
+.phone.picked .pick { background: var(--a); border-color: var(--a); color: #fff; opacity: 1; }
+.phone.picked { border-color: var(--a); }
+.label { display: flex; align-items: center; gap: 10px; }
+#many { margin-left: auto; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--navy); background: var(--card); border: 1px solid var(--edge); border-radius: 99px; padding: 3px 4px 3px 12px; display: none; align-items: center; gap: 8px; }
+#many.on { display: flex; }
+#many button { padding: 4px 11px; font-size: 12px; }
+#tickHint { margin-left: auto; letter-spacing: 0; font-size: 12px; font-weight: 400; color: var(--ink2); }
+.empty { background: var(--card); border: 2px dashed var(--edge); border-radius: 22px; padding: 22px; color: var(--ink2); }
+.empty b { color: var(--navy); display: block; font-size: 17px; margin-bottom: 4px; }
+#list { margin-top: 16px; background: var(--card); border: 1px solid var(--edge); border-radius: 22px; padding: 8px 16px; flex: 0 0 auto; }
+#list:empty { display: none; }
+.x { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--bar); }
+.x:last-child { border: 0; }
+.x .n { flex: 1; min-width: 0; }
+.x .n b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.x .n small { color: var(--ink2); }
+.bar { height: 6px; border-radius: 6px; background: var(--bar); overflow: hidden; margin-top: 4px; }
+.bar i { display: block; height: 100%; background: var(--orange); border-radius: 6px; }
+.x.ok .bar i { background: var(--good); } .x.fail .bar i { background: var(--rust); }
+.x button { font: inherit; font-size: 13px; }
+button { font: 500 15px Fredoka, sans-serif; border: 0; border-radius: 99px; padding: 9px 18px; cursor: pointer; background: var(--pale); color: var(--navy); }
+button.go { background: var(--navy); color: var(--sky2); }
+.night button.go { background: #eef2ff; color: #1d2b53; }
+.gear { width: 38px; height: 38px; padding: 0; margin-left: 10px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--edge); color: var(--navy); }
+.gear svg { width: 20px; height: 20px; transition: transform .4s; }
+.gear:hover svg, .gear.on svg { transform: rotate(60deg); }
+#panel { position: fixed; top: 74px; right: max(26px, calc(50vw - 354px)); width: 340px; background: var(--card); backdrop-filter: blur(14px); border: 2px solid var(--edge); border-radius: 24px; padding: 18px 20px; box-shadow: 0 18px 50px #0b13303a; z-index: 8; display: none; }
+#panel.on { display: block; animation: pop .16s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+#panel h3 { margin: 0 0 12px; font-size: 18px; }
+#panel .item { padding: 11px 0; border-top: 1px solid var(--bar); }
+#panel .item:first-of-type { border-top: 0; padding-top: 0; }
+#panel .k { font-size: 11px; letter-spacing: 1.2px; font-weight: 600; color: var(--ink2); margin-bottom: 7px; }
+#panel .v { font-size: 13px; color: var(--navy); word-break: break-all; margin-bottom: 8px; }
+#panel .ver { font-size: 11px; color: var(--ink2); margin-top: 6px; }
+.trust { display: flex; align-items: flex-start; gap: 9px; margin: -4px 0 16px; font-size: 13px; color: var(--navy); cursor: pointer; }
+.trust input { width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--orange); flex: none; }
+.trust small { display: block; color: var(--ink2); font-size: 12px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; color: var(--good); background: #2e9b5f1c; border-radius: 99px; padding: 2px 8px; margin-left: 6px; vertical-align: 3px; }
+.tl { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; }
+.tl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl button { padding: 5px 12px; font-size: 12px; }
+#panel .none { font-size: 13px; color: var(--ink2); }
+.notebtn { margin-top: 10px; padding: 6px 13px; font-size: 13px; }
+.modal { position: fixed; inset: 0; background: #0b133066; display: none; align-items: center; justify-content: center; z-index: 10; }
+.modal.on { display: flex; }
+.modal .box { background: var(--card); backdrop-filter: blur(12px); border: 2px solid var(--edge); border-radius: 26px; padding: 22px 24px; width: min(520px, 92vw); box-shadow: 0 20px 60px #0004; }
+.modal h2 { margin: 0 0 12px; font-size: 21px; }
+.modal textarea { width: 100%; height: 150px; resize: vertical; font: 15px/1.4 Fredoka, sans-serif; color: var(--navy); background: var(--pale); border: 2px solid transparent; border-radius: 16px; padding: 12px 14px; outline: none; user-select: text; }
+.modal textarea:focus { border-color: var(--orange); }
+.modal .row { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 14px; }
+.modal .row .hint { margin: 0 auto 0 0; }
+#viewT { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; background: var(--pale); border-radius: 16px; padding: 12px 14px; font-size: 15px; user-select: text; }
+.x .note { color: var(--ink2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+/* first open: thank-you sheet, then a spotlight tour over the real buttons (like the phone app) */
+#hello { position: fixed; inset: 0; background: #0b133066; display: none; align-items: center; justify-content: center; z-index: 20; }
+#hello.on { display: flex; }
+#hello .box { background: var(--card); backdrop-filter: blur(14px); border: 2px solid var(--edge); border-radius: 28px; padding: 26px 28px 22px; width: min(440px, 92vw); text-align: center; box-shadow: 0 20px 60px #0004; }
+#hello svg { width: 104px; height: 104px; animation: bob 2.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-5px) rotate(-3deg); } }
+#hello h2 { margin: 6px 0 8px; font-size: 21px; color: var(--rust); }
+.night #hello h2 { color: var(--orange); }
+#hello p { margin: 0 0 18px; color: var(--ink2); line-height: 1.45; }
+#hello .row { display: flex; gap: 10px; justify-content: center; }
+#spot { position: fixed; z-index: 21; border-radius: 20px; box-shadow: 0 0 0 9999px #0b1330a8; pointer-events: none; display: none;
+  transition: left .35s cubic-bezier(.2,.8,.2,1), top .35s cubic-bezier(.2,.8,.2,1), width .35s cubic-bezier(.2,.8,.2,1), height .35s cubic-bezier(.2,.8,.2,1); outline: 2px solid #ffffffaa; outline-offset: 3px; }
+#tip { position: fixed; z-index: 22; width: min(340px, 90vw); background: var(--card); backdrop-filter: blur(14px); border: 2px solid var(--edge); border-radius: 22px; padding: 16px 18px 14px; box-shadow: 0 16px 44px #0005; display: none; transition: left .35s, top .35s; }
+#tip .k { font-size: 11px; letter-spacing: 1.3px; font-weight: 600; color: var(--rust); text-transform: uppercase; }
+.night #tip .k { color: var(--orange); }
+#tip .t { margin: 6px 0 14px; line-height: 1.45; color: var(--navy); }
+#tip .row { display: flex; gap: 8px; align-items: center; }
+#tip .row .skip { margin-right: auto; background: none; color: var(--ink2); padding: 6px 4px; }
+#tourCatch { position: fixed; inset: 0; z-index: 20; display: none; }
+#panel { max-height: calc(100vh - 96px); overflow-y: auto; }
+.shelf { display: flex; gap: 12px; align-items: center; margin: 6px 0 4px; }
+.shelf img { width: 44px; height: 44px; transition: .3s; }
+.shelf img.off { filter: grayscale(1); opacity: .35; }
+.ladder { font-size: 13px; color: var(--ink2); }
+.mycode { display: flex; align-items: center; gap: 10px; margin-top: 8px; white-space: nowrap; }
+.mycode button { padding: 6px 12px; font-size: 13px; }
+.mycode b { font-size: 22px; letter-spacing: 3px; color: var(--navy); background: var(--pale); border-radius: 12px; padding: 3px 12px; user-select: text; }
+.thank { display: flex; gap: 8px; margin-top: 10px; }
+.thank input { flex: 1; min-width: 0; font: 600 15px Fredoka, sans-serif; letter-spacing: 2px; text-transform: uppercase; color: var(--navy); background: var(--pale); border: 2px solid transparent; border-radius: 12px; padding: 6px 10px; outline: none; }
+.thank input:focus { border-color: var(--orange); }
+#thankMsg { font-size: 12px; color: var(--rust); margin-top: 6px; min-height: 0; }
+#keep .box { text-align: center; }
+#keep img { width: 170px; height: 170px; animation: pop .7s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes pop { from { transform: scale(.2) rotate(-20deg); opacity: 0; } }
+#keep h2 { color: var(--rust); margin: 8px 0 6px; }
+.night #keep h2 { color: var(--orange); }
+#keep p { color: var(--ink2); line-height: 1.45; margin: 0 0 6px; }
+#keep .row { justify-content: center; }
+.firstclass { display: none; margin-left: 8px; font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #7a5200; background: linear-gradient(90deg, #fff1b8, #f2c14e); border-radius: 99px; padding: 3px 10px; vertical-align: 6px; box-shadow: 0 0 14px #f2c14e88; }
+.gold .firstclass { display: inline-block; }
+#letter input { width: 100%; margin-top: 8px; font: 15px Fredoka, sans-serif; color: var(--navy); background: var(--pale); border: 2px solid transparent; border-radius: 14px; padding: 10px 14px; outline: none; }
+#letter input:focus { border-color: var(--orange); }
+#letter .mail { text-decoration: underline; cursor: pointer; }
+#letter .support { margin-top: 16px; background: color-mix(in srgb, var(--orange) 12%, transparent); border-radius: 18px; padding: 12px 14px; font-size: 13px; color: var(--ink2); }
+#letter .support b { display: block; color: var(--navy); font-size: 15px; margin-bottom: 2px; }
+#replyQ { margin: 2px 0 10px; font-style: italic; }
+#replyM { white-space: pre-wrap; font-size: 16px; line-height: 1.45; user-select: text; }
+#upStrip { display: none; margin-top: 14px; align-self: flex-start; background: var(--navy); color: var(--sky2); border-radius: 99px; padding: 7px 8px 7px 16px; font-size: 13px; align-items: center; gap: 10px; cursor: pointer; box-shadow: 0 6px 20px #0b133033; }
+#upStrip.on { display: flex; }
+#upStrip b { background: var(--orange); color: #fff; border-radius: 99px; padding: 4px 12px; font-weight: 600; }
+#upBox .notes { white-space: pre-wrap; max-height: 34vh; overflow: auto; background: var(--pale); border-radius: 14px; padding: 10px 14px; font-size: 14px; margin: 10px 0 4px; }
+#upBox .notes:empty { display: none; }
+#upStatus { font-size: 13px; color: var(--rust); min-height: 18px; margin-top: 8px; }
+.night #upStatus { color: var(--orange); }
+#news ul { list-style: none; padding: 0; margin: 12px 0 4px; }
+#news li { padding: 6px 0; border-top: 1px solid var(--bar); }
+.modal .box { max-height: 92vh; overflow-y: auto; }
+#news li span { font-size: 13.5px; }
+#news h2 { font-size: 19px; }
+#news li:first-child { border-top: 0; }
+#news li b { display: block; font-size: 15px; }
+#news li span { color: var(--ink2); font-size: 14px; line-height: 1.4; }
+#toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 30px); opacity: 0; background: var(--navy); color: var(--sky2); padding: 10px 18px; border-radius: 99px; font-size: 14px; z-index: 11; transition: .25s; pointer-events: none; box-shadow: 0 10px 30px #0003; }
+#toast.on { transform: translate(-50%, 0); opacity: 1; }
+.seg { display: flex; background: var(--pale); border-radius: 99px; padding: 3px; }
+.seg button { flex: 1; margin: 0; padding: 7px 10px; font-size: 13px; background: transparent; }
+.seg button.on { background: var(--navy); color: var(--sky2); }
+#ask { position: fixed; inset: 0; background: #0b133066; display: none; align-items: center; justify-content: center; z-index: 10; }
+#ask.on { display: flex; }
+#ask .box { background: var(--card); backdrop-filter: blur(12px); border: 2px solid var(--edge); border-radius: 26px; padding: 24px 26px; width: min(440px, 90vw); box-shadow: 0 20px 60px #0004; }
+#ask h2 { margin: 0 0 4px; font-size: 22px; }
+#ask .files { color: var(--ink2); margin: 10px 0 18px; max-height: 150px; overflow: auto; }
+#ask .row { display: flex; gap: 10px; justify-content: flex-end; }
+.modal .row button { white-space: nowrap; }
+.hint { color: var(--ink2); font-size: 12px; margin-top: 8px; }
+</style></head>
+<body>
+<div id="sky"></div>
+<main>
+  <header><h1>OWO DROP<small>for PC</small><span class="firstclass" title="Gold Crown perk: 20 friends joined OWO with your code">✦ FIRST CLASS</span></h1><span class="me" id="me">…</span><button class="gear" id="gear" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
+  <div id="upStrip" onclick="upOpen()"><span id="upStripT"></span><b>Install →</b></div>
+  <div class="label">DEVICES ON THIS WI-FI<span id="tickHint"></span><span id="many"><span id="manyN"></span><button class="go" onclick="pywebview.api.pick_and_send([...picked])">Choose files</button><button onclick="picked.clear(); draw()">Clear</button></span></div>
+  <div id="phones"></div>
+  <div id="list"></div>
+
+</main>
+<div id="panel" role="dialog" aria-label="Settings">
+  <h3>Settings</h3>
+  <div class="item"><div class="k">SKY</div><div class="seg" id="sky-pick" role="radiogroup" aria-label="Sky"><button data-v="auto" title="Follow this computer's light or dark setting">System</button><button data-v="day" title="Always day flight">Day</button><button data-v="night" title="Always night flight">Night</button></div></div>
+  <div class="item"><div class="k">FILES LAND IN</div><div class="v" id="where">Downloads › OWO DROP</div><button id="folder" onclick="pywebview.api.open_folder()">Open folder</button></div>
+  <div class="item"><div class="k">INVITE FRIENDS</div>
+    <div class="shelf"><img id="kPin" src="keepsake_pin.svg" alt="Silver Pin" title="Silver Pin: 5 friends"><img id="kCrown" src="keepsake_crown.svg" alt="Gold Crown" title="Gold Crown: 20 friends"><span class="ladder" id="ladder">Getting your code…</span></div>
+    <div class="mycode" id="mycodeRow" style="display:none">Your code <b id="mycode"></b><button onclick="copyInvite()">Copy invite</button></div>
+    <div class="hint">Friends who type your code in any OWO app earn you keepsakes: 5 get you the Silver Pin, 20 the Gold Crown and First Class.</div>
+    <div id="thankRow"><div class="thank"><input id="thankIn" maxlength="7" placeholder="Friend's code"><button onclick="thank()">Thank them</button></div><div id="thankMsg"></div></div>
+    <div id="showOff" style="display:none;margin-top:8px"><button onclick="bragCard(INV.tier)">Show off my keepsake</button></div></div>
+  <div class="item"><div class="k">TRUSTED PHONES</div><div id="trusted"></div></div>
+  <div class="item" style="display:flex;gap:8px;flex-wrap:wrap"><button class="go" onclick="writeLetter()">Support & feedback ♥</button><button onclick="tourStart()">Take the tour again</button><button onclick="upCheck()">Check for updates</button></div>
+  <div class="ver" id="ver"></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="modal" id="compose" role="dialog" aria-label="Send a note"><div class="box"><h2 id="composeT">Note</h2>
+  <textarea id="composeX" placeholder="Type or paste anything: a link, a phone number, a shopping list…" maxlength="100000"></textarea>
+  <div class="row"><span class="hint">Ctrl+Enter sends</span><button onclick="closeCompose()">Cancel</button><button class="go" onclick="sendNote()">Send</button></div></div></div>
+<div class="modal" id="view" role="dialog" aria-label="Note"><div class="box"><h2 id="viewH">Note</h2><div id="viewT"></div>
+  <div class="row"><button onclick="$('#view').classList.remove('on')">Close</button><button id="viewLink">Open link</button><button class="go" id="viewCopy">Copy</button></div></div></div>
+<div id="hello" role="dialog" aria-label="Welcome"><div class="box"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="62" r="46" fill="#fff" stroke="#1d2b5322" stroke-width="2"/>
+<path d="M17 56c2-24 20-40 43-40s41 16 43 40c-12-6-27-9-43-9s-31 3-43 9z" fill="#7a3e1d"/><rect x="18" y="44" width="84" height="9" rx="4.5" fill="#1d2b53"/>
+<circle cx="44" cy="48" r="11" fill="#cfe9fb" stroke="#1d2b53" stroke-width="5"/><circle cx="76" cy="48" r="11" fill="#cfe9fb" stroke="#1d2b53" stroke-width="5"/>
+<circle cx="47" cy="72" r="7" fill="none" stroke="#1d2b53" stroke-width="4.5"/><circle cx="73" cy="72" r="7" fill="none" stroke="#1d2b53" stroke-width="4.5"/>
+<circle cx="47" cy="72" r="2.6" fill="#1d2b53"/><circle cx="73" cy="72" r="2.6" fill="#1d2b53"/>
+<path d="M50 86l5 5 5-5 5 5 5-5" fill="none" stroke="#1d2b53" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M30 100c18 8 42 8 60 0l4 12c-10 2-16 8-20 8l-4-8c-8 1-16 1-24-1z" fill="#d2471a"/></svg>
+  <h2>thank you for getting OWO DROP for PC ♥</h2>
+  <p>I'm OWO! OWO DROP is free, with no ads, made by one person. Let me show you around: it takes about 30 seconds.</p>
+  <div class="row"><button onclick="hello(false)">Maybe later</button><button class="go" onclick="hello(true)">Show me around</button></div></div></div>
+<div class="modal" id="keep" role="dialog" aria-label="Keepsake"><div class="box"><img id="keepImg" alt=""><h2 id="keepT"></h2><p id="keepP"></p>
+  <div class="row"><button onclick="$('#keep').classList.remove('on')">Nice!</button><button class="go" onclick="bragCard(INV.tier)">Show it off</button></div></div></div>
+<div class="modal" id="letter" role="dialog" aria-label="Write to STAR"><div class="box"><h2>Tell OWO what you think</h2>
+  <textarea id="letterM" maxlength="1000" placeholder="An idea, a bug, a kind word…"></textarea>
+  <input id="letterR" maxlength="120" placeholder="How can STAR reach you? (optional)">
+  <div class="row"><span class="hint" id="letterNote">Anonymous, unless you add a way to reach you.</span><button onclick="$('#letter').classList.remove('on')">Cancel</button><button class="go" onclick="sendLetter()">Send to OWO</button></div>
+  <div class="hint" style="margin-top:10px">Prefer email? <span class="mail" onclick="copy('starscientist.contact@gmail.com')" title="Click to copy">starscientist.contact@gmail.com</span></div>
+  <div class="support"><b>Support OWO</b><span>OWO apps are free with no ads, made by one person. A tip jar is landing soon. Until then, the best gift is a friend: ⚙ › Copy invite. ♥</span></div></div></div>
+<div class="modal" id="reply" role="dialog" aria-label="STAR replied"><div class="box"><h2>STAR replied ♥</h2><div class="hint" id="replyQ"></div><div id="replyM"></div>
+  <div class="row"><button class="go" onclick="replyDone()">Thanks, OWO</button></div></div></div>
+<div class="modal" id="upBox" role="dialog" aria-label="Update"><div class="box"><h2 id="upT"></h2><div class="hint" id="upS"></div><div class="notes" id="upN"></div><div id="upStatus"></div>
+  <div class="row"><button onclick="upLater()">Later</button><button class="go" id="upGo" onclick="upInstall()">Install now</button></div></div></div>
+<div class="modal" id="news" role="dialog" aria-label="What's new"><div class="box"><h2 id="newsT"></h2><ul id="newsL"></ul>
+  <div class="row"><button class="go" onclick="$('#news').classList.remove('on')">Got it</button></div></div></div>
+<div class="modal" id="oops" role="dialog" aria-label="Sorry"><div class="box"><h2>Oops, OWO hit some turbulence 🙈</h2>
+  <p class="hint" style="font-size:15px;color:var(--navy);line-height:1.45">The app closed on you last time. Sorry! A short note about what broke (nothing personal) is on its way to STAR, so the fix comes in the next update.</p>
+  <p class="hint">Remember what you clicked just before? Telling STAR gets it fixed twice as fast. (Speed not scientifically measured.)</p>
+  <div class="row"><button onclick="$('#oops').classList.remove('on')">Not now</button><button class="go" onclick="$('#oops').classList.remove('on'); writeLetter()">Tell STAR what happened</button></div></div></div>
+<div id="tourCatch"></div><div id="spot"></div>
+<div id="tip" role="dialog" aria-live="polite"><div class="k" id="tipK"></div><div class="t" id="tipT"></div>
+  <div class="row"><button class="skip" onclick="tourEnd()">Skip</button><button id="tipBack" onclick="tourGo(-1)">Back</button><button class="go" id="tipNext" onclick="tourGo(1)">Next</button></div></div>
+<div id="ask"><div class="box"><h2 id="askT"></h2><div id="askS" class="hint"></div><div class="files" id="askF"></div>
+  <label class="trust" id="askTrustRow"><input type="checkbox" id="askTrust"><span>Trust <b id="askWho"></b><small>Next time, files from it land without this question. Undo any time in ⚙.</small></span></label>
+  <div class="row"><button onclick="answer(false)">No thanks</button><button class="go" id="askGo" onclick="answer(true)" title="Enter">Catch them</button></div>
+  <div class="hint">Nothing lands without your yes.</div></div></div>
+<script>
+// errors in the page become crash notes (scrubbed in Python before anything is sent)
+addEventListener('error', e => { try { pywebview.api.crash_js(String(e.message), `${(e.filename || '').split('/').pop()}:${e.lineno}`, String(e.error && e.error.stack || '')); } catch (x) {} });
+addEventListener('unhandledrejection', e => { try { const r = e.reason || {}; pywebview.api.crash_js(String(r.message || r), 'promise', String(r.stack || '')); } catch (x) {} });
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mb = b => b < 0 ? '?' : b >= 1073741824 ? (b/1073741824).toFixed(1)+' GB' : b >= 1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(b/1024))+' KB';
+const LOOKS = [   // widget-style glows, three colours each
+  ['#ff8a3d', '#ffb48a', '#ffc66b'], ['#3fa9f5', '#7cc4f0', '#a78bfa'], ['#2ec4a0', '#7be0c3', '#5fb8e8'], ['#a35cff', '#d48cff', '#ff8fd0'],
+  ['#ff6b8b', '#ffa0a0', '#ffc66b'], ['#14b8c8', '#6ad7e0', '#8f8bff'], ['#7fcf2a', '#c4e86a', '#ffd25e'], ['#ff5f6d', '#ff9e5e', '#c88bff']];
+const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+function looks(peers) {   // each phone keeps its own look; phones side by side never share one
+  const used = new Set(), out = {};
+  [...peers].sort((a, b) => hash(a.id || a.name) - hash(b.id || b.name)).forEach(p => {
+    const h = hash(p.id || p.name); let i = h % LOOKS.length;
+    while (used.has(i) && used.size < LOOKS.length) i = (i + 1) % LOOKS.length;
+    used.add(i); const [a, b, c] = LOOKS[i]; out[p.ip] = `--a:${a};--b:${b};--c:${c}`;
+  });
+  return out;
+}
+const picked = new Set();
+const pcSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="11" rx="1.8"/><path d="M2 19h20"/></svg>';
+const phoneSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>';
+let S = null, ver = -1, over = null, offerShown = null;
+
+// the sky: drifting clouds (day) and stars (night)
+for (let i = 0; i < 5; i++) { const c = document.createElement('div'); c.className = 'cloud'; c.style.top = (20 + Math.random()*55) + '%'; c.style.animationDuration = (60 + Math.random()*60) + 's'; c.style.animationDelay = (-Math.random()*90) + 's'; c.style.transform = 'scale(' + (.6 + Math.random()*.7) + ')'; $('#sky').appendChild(c); }
+for (let i = 0; i < 40; i++) { const s = document.createElement('div'); s.className = 'star'; s.style.left = Math.random()*100 + '%'; s.style.top = Math.random()*60 + '%'; $('#sky').appendChild(s); }
+
+// the sky: follow the computer's light/dark setting, or always day / always night
+const darkQ = matchMedia('(prefers-color-scheme: dark)'); let skyPick = 'auto';
+function applySky() {
+  document.documentElement.classList.toggle('night', skyPick === 'night' || (skyPick === 'auto' && darkQ.matches));
+  document.querySelectorAll('#sky-pick button').forEach(b => { const on = b.dataset.v === skyPick; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.setAttribute('role', 'radio'); });
+}
+darkQ.addEventListener('change', applySky); applySky();
+document.querySelectorAll('#sky-pick button').forEach(b => b.onclick = () => { skyPick = b.dataset.v; applySky(); pywebview.api.set_sky(skyPick); });
+addEventListener('pywebviewready', async () => { try { skyPick = await pywebview.api.sky(); applySky(); } catch (e) {} });
+// settings panel: the gear opens it; a click outside or Esc closes it
+function panel(on) { $('#panel').classList.toggle('on', on); $('#gear').classList.toggle('on', on); $('#gear').setAttribute('aria-expanded', on); }
+$('#gear').onclick = e => { e.stopPropagation(); panel(!$('#panel').classList.contains('on')); };
+addEventListener('mousedown', e => { if ($('#panel').classList.contains('on') && !e.target.closest('#panel, #gear')) panel(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#panel').classList.contains('on')) panel(false); });
+window.owoState = () => S;   // pilot.js: he carries a crate while files move
+
+function draw() {
+  $('#me').textContent = 'This computer: ' + S.name;
+  $('#where').textContent = S.folder; $('#ver').textContent = 'OWO DROP for PC ' + (S.version || '');
+  const ph = $('#phones');
+  if (!S.peers.length) ph.innerHTML = '<div class="empty"><b>Looking for devices…</b>Open OWO DROP on your phone, or OWO DROP for PC on another computer, on the same Wi-Fi as this one. They show up here by themselves.</div>';
+  S.peers.length || picked.clear(); [...picked].forEach(ip => S.peers.some(p => p.ip === ip) || picked.delete(ip));
+  const L = looks(S.peers), many = picked.size > 1;
+  $('#many').classList.toggle('on', many); $('#manyN').textContent = `${picked.size} devices ticked`;
+  $('#tickHint').textContent = !many && S.peers.length > 1 ? 'Tick ◯ to send to several at once' : '';
+  if (S.peers.length) ph.innerHTML = S.peers.map(p => `<div class="phone${over === p.ip || (many && picked.has(over) && picked.has(p.ip)) ? ' over' : ''}${picked.has(p.ip) ? ' picked' : ''}" style="${L[p.ip]}" data-ip="${esc(p.ip)}" title="Click to choose files, or drop them here">${S.peers.length > 1 ? `<button class="pick" data-pick="${esc(p.ip)}" title="Tick to send to several devices at once">✓</button>` : ''}${p.kind === 'pc' ? pcSvg : phoneSvg}<b>${esc(p.name)}${p.trusted ? '<span class="tag" title="Files from this phone land without asking">✓ Trusted</span>' : ''}</b><span>Drop files here, or click to choose</span><br><button class="notebtn" data-note="${esc(p.ip)}" title="Send a note or a link to ${esc(p.name)}">✎ Send a note</button>${S.jobs[p.ip] ? `<div class="job">${esc(S.jobs[p.ip])}</div>` : ''}</div>`).join('');
+  ph.querySelectorAll('.phone').forEach(el => {
+    const ips = () => picked.size > 1 && picked.has(el.dataset.ip) ? [...picked] : [el.dataset.ip];   // a ticked card speaks for all the ticked ones
+    el.onclick = e => {
+      if (e.target.closest('.pick')) { picked.has(el.dataset.ip) ? picked.delete(el.dataset.ip) : picked.add(el.dataset.ip); return draw(); }
+      if (e.target.closest('.notebtn')) return compose(el.dataset.ip, el.querySelector('b').firstChild.textContent);
+      pywebview.api.pick_and_send(ips()); };
+    el.ondragenter = el.ondragover = e => { e.preventDefault(); if (over !== el.dataset.ip) { over = el.dataset.ip; pywebview.api.target(ips()); const all = ips(); ph.querySelectorAll('.phone').forEach(q => q.classList.toggle('over', all.includes(q.dataset.ip))); } };
+    el.ondragleave = () => { ph.querySelectorAll('.phone').forEach(q => q.classList.remove('over')); };
+  });
+  $('#list').innerHTML = S.xfers.map(x => { const pct = x.size > 0 ? Math.min(100, x.done * 100 / x.size) : (x.state === 'ok' ? 100 : 0);
+    const what = x.state === 'ok' ? (x.in ? 'Landed' : 'Dropped') : x.state === 'fail' ? 'Didn\'t make it' : mb(x.done) + ' of ' + mb(x.size);
+    if (x.note != null) return `<div class="x ok"><div class="n"><b>✉ Note ${x.in ? 'from' : 'to'} ${esc(x.peer)}</b><span class="note">${esc(x.note.split('\n')[0])}</span></div>${link(x.note) ? `<button data-link="${esc(link(x.note))}">Open link</button>` : ''}<button data-copy="${esc(x.id)}">Copy</button></div>`;
+    return `<div class="x ${x.state}"><div class="n"><b>${x.in ? '↓' : '↑'} ${esc(x.name)}</b><small>${x.in ? 'from' : 'to'} ${esc(x.peer)} · ${what}</small><div class="bar"><i style="width:${pct}%"></i></div></div>${x.in && x.state === 'ok' ? `<button data-p="${esc(x.path)}">Open</button>` : ''}</div>`; }).join('');
+  $('#list').querySelectorAll('button[data-p]').forEach(b => b.onclick = () => pywebview.api.open_file(b.dataset.p));
+  $('#list').querySelectorAll('button[data-link]').forEach(b => b.onclick = () => pywebview.api.open_link(b.dataset.link));
+  $('#list').querySelectorAll('button[data-copy]').forEach(b => b.onclick = () => { const x = S.xfers.find(q => q.id === b.dataset.copy); if (x) copy(x.note); });
+  // a note just came in: show it
+  const fresh = S.xfers.find(x => x.in && x.note != null && !notesSeen.has(x.id));
+  S.xfers.forEach(x => { if (x.note != null) notesSeen.add(x.id); });
+  if (fresh && notesReady) view(fresh); notesReady = true;
+  const o = S.offer;
+  if (o && offerShown !== o.id) {
+    offerShown = o.id;
+    const note = !o.files.length && o.text;
+    $('#askT').textContent = note ? `${o.from} wants to send you a note` : `${o.from} wants to drop ${o.files.length} ${o.files.length === 1 ? 'file' : 'files'}`;
+    $('#askS').textContent = note ? `${o.text.length} ${o.text.length === 1 ? 'character' : 'characters'} · straight over your Wi-Fi` : mb(o.files.reduce((a, f) => a + Math.max(0, f.size), 0)) + ' · straight over your Wi-Fi';
+    $('#askF').innerHTML = note ? '' : o.files.slice(0, 8).map(f => '• ' + esc(f.name)).join('<br>') + (o.files.length > 8 ? `<br>…and ${o.files.length - 8} more` : '');
+    $('#askGo').textContent = note ? 'Show it' : 'Catch them';
+    $('#askWho').textContent = o.from; $('#askTrust').checked = false; $('#askTrustRow').style.display = o.pid ? '' : 'none';
+    $('#ask').classList.add('on');
+  } else if (!o) { $('#ask').classList.remove('on'); offerShown = null; }
+  // trusted phones, in the settings panel
+  $('#trusted').innerHTML = S.trusted.length ? S.trusted.map(t => `<div class="tl"><span>📱 ${esc(t.name)}</span><button data-u="${esc(t.id)}" title="Ask again before catching from ${esc(t.name)}">Remove</button></div>`).join('')
+    : '<div class="none">None yet. Tick "Trust" when you catch from a phone, and its files land without asking.</div>';
+  $('#trusted').querySelectorAll('button[data-u]').forEach(b => b.onclick = () => pywebview.api.untrust(b.dataset.u));
+  // a trusted phone's files were caught without asking: say so
+  if (S.auto && S.auto.id !== autoShown) { if (autoShown !== null) toast(S.auto.note ? `✓ Note from ${S.auto.from} (trusted)` : `✓ Catching ${S.auto.n} ${S.auto.n === 1 ? 'file' : 'files'} from ${S.auto.from} (trusted)`); autoShown = S.auto.id; }
+  if (!S.auto && autoShown === null) autoShown = '';
+}
+setInterval(() => { if (document.hasFocus() && window.pywebview) pywebview.api.beat(); }, 3000);   // live-now + time used, only while in front
+let autoShown = null, toastT = 0, noteTo = null, notesReady = false; const notesSeen = new Set();
+const link = t => { const m = String(t).trim().match(/^https?:\/\/\S+$/); return m ? m[0] : ''; };   // a note that is just a link
+function copy(t) {
+  const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  a.remove(); if (!ok && navigator.clipboard) navigator.clipboard.writeText(t); toast('Copied ✓');
+}
+function compose(ip, name) { noteTo = ip; $('#composeT').textContent = 'Note to ' + name; $('#composeX').value = ''; $('#compose').classList.add('on'); setTimeout(() => $('#composeX').focus(), 50); }
+function closeCompose() { $('#compose').classList.remove('on'); noteTo = null; }
+function sendNote() { const t = $('#composeX').value.trim(); if (t && noteTo) pywebview.api.send_text(noteTo, t); closeCompose(); }
+$('#composeX').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); sendNote(); } if (e.key === 'Escape') closeCompose(); });
+function view(x) {
+  $('#viewH').textContent = 'Note from ' + x.peer; $('#viewT').textContent = x.note;
+  const l = link(x.note); $('#viewLink').style.display = l ? '' : 'none'; $('#viewLink').onclick = () => pywebview.api.open_link(l);
+  $('#viewCopy').onclick = () => copy(x.note); $('#view').classList.add('on');
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#view').classList.contains('on')) $('#view').classList.remove('on'); });
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 5000); }
+function answer(yes) { if (S && S.offer) pywebview.api.answer(S.offer.id, yes, yes && $('#askTrust').checked); $('#ask').classList.remove('on'); }
+addEventListener('keydown', e => { if (!$('#ask').classList.contains('on')) return; if (e.key === 'Enter') answer(true); if (e.key === 'Escape') answer(false); });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); setTimeout(() => { over = null; draw(); }, 300); });
+async function poll() { try { const s = await pywebview.api.state(); if (s.ver !== ver || !S) { S = s; ver = s.ver; draw(); } else S = s; } catch (e) {} setTimeout(poll, 500); }
+addEventListener('pywebviewready', poll);
+// ------------------------------------------------------------ OWO says sorry after a crash (once)
+addEventListener('pywebviewready', async () => { try { if (await pywebview.api.crashed()) setTimeout(() => $('#oops').classList.add('on'), 1200); } catch (e) {} });
+
+// ------------------------------------------------------------ What's new (once after an update)
+// STAR's rule: at most 5 items, at most 2 jokes (the share line + one more); data jokes only where data costs money.
+// Update FOR and ITEMS with every release.
+const WHATS = { for: '1.0', items: () => [
+  ['Notes and links', 'Click ✎ Send a note on any card and it pops straight onto that screen, ready to copy. ' + (window.owoCostly ? 'Cheaper than an SMS bundle, and OWO delivers it personally.' : 'Faster than emailing yourself, and OWO delivers it personally.')],
+  ['Send to several at once', 'Tick ◯ on a few cards, then drop once: everyone gets the files together.'],
+  ['Trust a phone', 'Tick Trust when you catch from a phone, and next time its files land without asking. Undo any time in ⚙.'],
+  ['Computers see computers', 'Other computers with OWO DROP for PC now show up too, with a little laptop icon.'],
+  ['Invite friends, earn a crown', 'Friends who type your code earn you the Silver Pin and the Gold Crown. OWO has already practised his bow. ⚙ › Copy invite.'],
+].slice(0, 5) };
+async function newsTick() {
+  let v = null; try { v = await pywebview.api.whatsnew_due(); } catch (e) { return; }
+  if (!v || v !== WHATS.for) return;
+  $('#newsT').textContent = `What's new in OWO DROP for PC ${v} ✈`;
+  $('#newsL').innerHTML = WHATS.items().map(([t, s]) => `<li><b>${esc(t)}</b><span>${esc(s)}</span></li>`).join('');
+  $('#news').classList.add('on');
+}
+addEventListener('pywebviewready', () => setTimeout(newsTick, 1500));
+addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter') $('#news').classList.remove('on'); });
+
+// ------------------------------------------------------------ updates (OWO updater v2)
+let UP = {}, upShown = null, upChecking = false;
+async function upTick() {
+  try { UP = await pywebview.api.update(); } catch (e) { return; }
+  const r = UP.release;
+  $('#upStrip').classList.toggle('on', !!r); if (!r) return;
+  $('#upStripT').textContent = `✦ OWO DROP for PC ${r.version} is ${UP.ready ? 'ready to install' : 'here'}`;
+  $('#upS').textContent = UP.ready ? 'Already downloaded · installs in seconds' : `${mb(r.size)} to download` + (UP.metered ? ' · you look to be on a hotspot, so it downloads only when you say' : '');
+  $('#upStatus').textContent = UP.status || ''; $('#upGo').disabled = !!UP.busy;
+  if (UP.box && upShown !== r.version && stopAt < 0 && !$('#hello').classList.contains('on') && !$('#news').classList.contains('on')) { upShown = r.version; upOpen(); }
+}
+function upOpen() { const r = UP.release; if (!r) return; $('#upT').textContent = `A fresh OWO DROP for PC ${r.version} is here ✈`; $('#upN').textContent = r.notes || ''; $('#upBox').classList.add('on'); }
+function upLater() { pywebview.api.update_later(); $('#upBox').classList.remove('on'); }
+function upInstall() { pywebview.api.update_install(); $('#upStatus').textContent = 'Starting…'; const t = setInterval(async () => { await upTick(); if (!UP.busy && UP.status && !UP.status.startsWith('Done')) clearInterval(t); }, 700); }
+async function upCheck() { if (upChecking) return; upChecking = true; toast('Checking for updates…'); await pywebview.api.update_check();
+  setTimeout(async () => { upChecking = false; await upTick(); if (UP.release) upOpen(); else toast(UP.kind ? `You're on the newest OWO DROP for PC ✓` : 'This copy runs from source, so it updates with the code ✓'); }, 4000); }
+addEventListener('pywebviewready', () => { setTimeout(upTick, 3000); setInterval(upTick, 20000); });
+
+// ------------------------------------------------------------ letters to STAR, and STAR's replies
+function writeLetter() { $('#panel').classList.remove('on'); $('#letterNote').textContent = 'Anonymous, unless you add a way to reach you.'; $('#letter').classList.add('on'); setTimeout(() => $('#letterM').focus(), 50); }
+let lettering = false;
+async function sendLetter() {
+  const m = $('#letterM').value.trim(); if (m.length < 2) { $('#letterNote').textContent = 'Write a few words first.'; return $('#letterM').focus(); }
+  if (lettering) return; lettering = true; $('#letterNote').textContent = 'Sending…';
+  const ok = await pywebview.api.letter(m, $('#letterR').value); lettering = false;
+  $('#letter').classList.remove('on'); $('#letterM').value = ''; $('#letterR').value = '';
+  toast(ok ? 'Thank you! STAR will read this ♥' : "Got it! It's saved and will reach STAR soon ♥");
+}
+let replyNow = null;
+async function replyTick() {
+  if (replyNow || stopAt >= 0) return; let r = []; try { r = await pywebview.api.replies(); } catch (e) { return; }
+  if (!r.length) return; replyNow = r[0];
+  $('#replyQ').textContent = replyNow.q ? `You wrote: “${replyNow.q}”` : ''; $('#replyM').textContent = replyNow.m; $('#reply').classList.add('on');
+}
+function replyDone() { if (replyNow) pywebview.api.reply_read(replyNow.id); replyNow = null; $('#reply').classList.remove('on'); }
+addEventListener('pywebviewready', () => { setTimeout(replyTick, 6000); setInterval(replyTick, 61000); });
+addEventListener('keydown', e => { if (e.key === 'Escape') $('#letter').classList.remove('on'); });
+
+// ------------------------------------------------------------ invites + keepsakes
+let INV = { tier: 0, friends: 0 };
+const KEEP = { 5: ['keepsake_pin.svg', 'Silver Pin unlocked!', n => `${n} friends joined OWO because of you! OWO pinned the Silver Pin on its jacket so everyone knows. ${Math.max(1, 20 - n)} more friends and it's crown time 👑`],
+               20: ['keepsake_crown.svg', 'Gold Crown unlocked!', n => `${n} friends joined OWO because of you. The Gold Crown is yours, and only a handful of computers on Earth wear one. OWO bows. Slowly. With style. Your plane now flies First Class.`] };
+async function inviteTick() {
+  try { INV = await pywebview.api.invite(); } catch (e) { return; }
+  $('#ladder').textContent = INV.line; $('#kPin').classList.toggle('off', INV.tier < 5); $('#kCrown').classList.toggle('off', INV.tier < 20);
+  $('#mycodeRow').style.display = INV.code ? '' : 'none'; $('#mycode').textContent = INV.code || '';
+  if (!INV.code) $('#ladder').textContent = 'Your invite code arrives when this computer is online.';
+  $('#thankRow').style.display = INV.can_thank ? '' : 'none'; $('#showOff').style.display = INV.tier ? '' : 'none';
+  const gold = INV.tier >= 20; if (gold !== !!window.owoGold) { window.owoGold = gold; document.documentElement.classList.toggle('gold', gold); window.owoShaders && owoShaders(); }
+  if (INV.new && stopAt < 0) { const [img, t, line] = KEEP[INV.new]; $('#keepImg').src = img; $('#keepT').textContent = t; $('#keepP').textContent = line(INV.friends); $('#keep').classList.add('on'); }
+}
+addEventListener('pywebviewready', () => { setTimeout(inviteTick, 2500); setTimeout(inviteTick, 9000); setInterval(inviteTick, 30000); $('#gear').addEventListener('click', inviteTick); });
+function copyInvite() { copy(`OWO DROP sends photos, videos and whole folders between phones and computers in seconds, with zero data. Free, no ads:\nhttps://starscientist7.github.io/owo/#drop\nMy invite code: ${INV.code} (type it in OWO, under Share)`); }
+async function thank() {
+  const v = $('#thankIn').value.trim(); if (!v) return; $('#thankMsg').textContent = 'Checking…';
+  const r = await pywebview.api.redeem(v);
+  if (r == null) { $('#thankMsg').textContent = ''; toast('Thanked ✓ Your friend just got closer to a keepsake'); }
+  else $('#thankMsg').textContent = r;
+  inviteTick();
+}
+$('#thankIn').addEventListener('keydown', e => { if (e.key === 'Enter') thank(); });
+function bragCard(tier) {   // a 1080 square card in DROP's sky look, saved to the files folder
+  if (!tier) return; const [src, title] = KEEP[tier], c = document.createElement('canvas'); c.width = c.height = 1080; const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 1080); sky.addColorStop(0, '#7cc4f0'); sky.addColorStop(.6, '#cfe9fb'); sky.addColorStop(1, '#ffe6c7'); g.fillStyle = sky; g.fillRect(0, 0, 1080, 1080);
+  g.fillStyle = '#ffffff99'; [[150, 170, 1], [820, 260, .8], [260, 860, .9], [880, 900, 1.1]].forEach(([x, y, s]) => { g.beginPath(); g.ellipse(x, y, 120 * s, 34 * s, 0, 0, 7); g.ellipse(x - 30 * s, y - 26 * s, 52 * s, 44 * s, 0, 0, 7); g.fill(); });
+  const im = new Image(); im.onload = () => {
+    g.save(); g.shadowColor = tier >= 20 ? '#f2c14e' : '#ffffff'; g.shadowBlur = 80; g.drawImage(im, 290, 190, 500, 500); g.restore();
+    g.textAlign = 'center'; g.fillStyle = '#1d2b53'; g.font = '700 64px Fredoka'; g.fillText(title.replace(' unlocked!', ''), 540, 130);
+    g.font = '500 44px Fredoka'; g.fillText(`${Math.max(INV.friends, tier)} friends joined OWO with my code`, 540, 770);
+    g.fillStyle = '#c8481a'; g.font = '700 52px Fredoka'; g.fillText(`use my code ${INV.code || ''}`, 540, 860);
+    g.fillStyle = '#4a5a7e'; g.font = '500 32px Fredoka'; g.fillText('OWO DROP · free, no ads · starscientist7.github.io/owo', 540, 1010);
+    pywebview.api.save_card(c.toDataURL('image/png')).then(() => toast('Saved "OWO DROP keepsake.png" in your files folder ✓'));
+  }; im.src = src;
+}
+// ------------------------------------------------------------ the tour (first open; again from ⚙)
+let stops = [], stopAt = -1;
+function tourStops() {
+  const many = S && S.peers.length > 1, card = document.querySelector('.phone');
+  return [
+    { k: 'your devices', t: 'Phones and computers on this Wi-Fi show up here by themselves. Drop files on a card, or click it to choose them. No cables, no data, no cloud.', el: () => $('#phones') },
+    card && { k: 'notes', t: 'Got a link, a number or a shopping list? ✎ Send a note pops it straight onto the other screen, ready to copy.', el: () => document.querySelector('.phone .notebtn') },
+    many && { k: 'several at once', t: 'Tick ◯ on a few cards, then drop once: the files go to all of them together.', el: () => document.querySelector('.phone .pick') },
+    { k: 'catching', t: 'This is the name phones see. When one wants to drop to you, a box asks first. Tick Trust, and next time its files land without asking.', el: () => $('#me') },
+    { k: 'keepsakes', t: 'Friends who type your invite code earn you keepsakes: 5 friends get you the Silver Pin, 20 get you the Gold Crown plus First Class. Your code lives behind the gear.', el: () => $('#gear') },
+    { k: 'settings', t: 'Day or night sky, where your files land, the phones you trust, and this tour again all live behind the gear.', el: () => $('#gear') },
+    { k: 'and me', t: "That's me! Click me for a loop, or drag me and fly the plane yourself. I carry your files across, so be nice. 😄", el: () => null, owo: true },
+  ].filter(Boolean);
+}
+function hello(go) { $('#hello').classList.remove('on'); pywebview.api.set_welcomed(); if (go) tourStart(); }
+function tourStart() { $('#panel').classList.remove('on'); stops = tourStops(); stopAt = -1; $('#tourCatch').style.display = 'block'; tourGo(1); }
+function tourEnd() { stopAt = -1; ['#spot', '#tip', '#tourCatch'].forEach(q => $(q).style.display = 'none'); }
+function tourGo(d) {
+  stopAt += d; if (stopAt >= stops.length) return tourEnd(); if (stopAt < 0) stopAt = 0;
+  const st = stops[stopAt], el = st.el(), spot = $('#spot'), tip = $('#tip');
+  $('#tipK').textContent = `${st.k} · ${stopAt + 1} of ${stops.length}`; $('#tipT').textContent = st.t;
+  $('#tipBack').style.display = stopAt ? '' : 'none'; $('#tipNext').textContent = stopAt === stops.length - 1 ? 'Done' : 'Next';
+  tip.style.display = 'block';
+  if (st.owo) {   // OWO keeps flying: the spotlight follows him
+    tip.style.left = (innerWidth - tip.offsetWidth) / 2 + 'px'; tip.style.top = Math.max(20, innerHeight - tip.offsetHeight - 40) + 'px';
+    spot.style.transition = 'none'; spot.style.borderRadius = '50%'; spot.style.display = 'block';
+    const mine = stopAt, follow = () => { if (stopAt !== mine || !window.owoWhere) return; const o = owoWhere();
+      Object.assign(spot.style, { left: o.x - o.r + 'px', top: o.y - o.r + 'px', width: o.r * 2 + 'px', height: o.r * 2 + 'px' }); requestAnimationFrame(follow); };
+    return follow();
+  }
+  spot.style.transition = '';
+  if (!el) { spot.style.display = 'none'; tip.style.left = (innerWidth - tip.offsetWidth) / 2 + 'px'; tip.style.top = Math.max(20, innerHeight * 0.38) + 'px'; return; }
+  const r = el.getBoundingClientRect(), pad = 8;
+  Object.assign(spot.style, { display: 'block', left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px',
+    borderRadius: getComputedStyle(el).borderRadius === '50%' ? '50%' : '20px' });
+  const below = r.bottom + pad + 14 + tip.offsetHeight < innerHeight;
+  tip.style.top = (below ? r.bottom + pad + 14 : Math.max(12, r.top - pad - 14 - tip.offsetHeight)) + 'px';
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 12, Math.max(12, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+}
+addEventListener('keydown', e => { if (stopAt < 0) return;
+  if (e.key === 'Escape') tourEnd(); else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); tourGo(1); } else if (e.key === 'ArrowLeft') tourGo(-1); });
+addEventListener('resize', () => { if (stopAt >= 0) { stopAt--; tourGo(1); } });
+addEventListener('pywebviewready', async () => { try { if (!(await pywebview.api.welcomed())) setTimeout(() => $('#hello').classList.add('on'), 900); } catch (e) {} });
+
+</script>
+<script src="pilot.js"></script>
+</body></html>

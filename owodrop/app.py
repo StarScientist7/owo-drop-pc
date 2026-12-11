@@ -1,0 +1,114 @@
+"""OWO DROP for PC: the window. A web page in a native window (pywebview); the engine lives in core.py."""
+import os, subprocess, sys
+import webview
+from webview.dom import DOMEventHandler
+from core import Core, settings, save_setting
+import love, updater
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+class Api:
+    def __init__(self, core): self._core, self._win, self._to = core, None, None
+    def state(self): return self._core.state()
+    def answer(self, oid, yes, trust=False): self._core.answer(oid, bool(yes), bool(trust))
+    def untrust(self, pid): self._core.untrust(str(pid))
+    def whatsnew_due(self):
+        """once per new version, never on a fresh install (the welcome and tour do that job); OWO_WHATSNEW=1 always shows it"""
+        from core import VERSION
+        if os.environ.get("OWO_WHATSNEW") == "1": return VERSION
+        s = settings()
+        if s.get("whatsnew_seen") == VERSION: return None
+        save_setting("whatsnew_seen", VERSION)
+        return VERSION if s.get("welcomed") else None
+    def welcomed(self): return bool(settings().get("welcomed"))
+    def crash_js(self, error, where, stack): love.crash(f"JS {error}", where, stack)     # an error in the page
+    def crashed(self): return love.crashed_last_time()   # the thank-you + tour was offered once
+    def set_welcomed(self): save_setting("welcomed", True)
+    def beat(self): love.beat()             # the window is in front
+    def invite(self): love.refresh_invites(); return dict(love.invite_state(), new=love.new_keepsake())
+    def redeem(self, code):
+        r = love.redeem(code); love.refresh_invites(force=True); return r
+    def update(self): return updater.view()
+    def update_check(self): updater.check(force=True)
+    def update_later(self): updater.later()
+    def update_install(self): updater.install(lambda: self._win.destroy())
+    def letter(self, m, reach=""): return love.letter(m, reach)
+    def replies(self): return love.replies()
+    def reply_read(self, rid): love.reply_read(rid)
+    def save_card(self, data_url):
+        """the keepsake brag card (PNG from the page) lands in the files folder, then the folder opens"""
+        import base64
+        b = base64.b64decode(str(data_url).split(",", 1)[1])
+        os.makedirs(self._core.folder, exist_ok=True)
+        p = os.path.join(self._core.folder, "OWO DROP keepsake.png")
+        with open(p, "wb") as f: f.write(b)
+        self._open(p); return p
+    def send_text(self, ip, text): self._core.send_text(ip, text)
+    def open_link(self, url):
+        url = str(url).strip()
+        if url.startswith(("https://", "http://")) and " " not in url: self._open(url)
+    def target(self, ips): self._to = [ips] if isinstance(ips, str) else list(ips or [])   # where a drop goes: one phone, or all the ticked ones
+    def sky(self): return settings().get("sky", "auto")          # auto (follow the computer), day or night
+    def set_sky(self, v):
+        if v in ("auto", "day", "night"): save_setting("sky", v)
+    def pick_and_send(self, ips):
+        paths = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True)
+        if paths:
+            for ip in ([ips] if isinstance(ips, str) else ips): self._core.send(ip, list(paths))
+    def open_folder(self): os.makedirs(self._core.folder, exist_ok=True); self._open(self._core.folder)
+    def open_file(self, path):
+        if path and os.path.exists(path) and os.path.dirname(os.path.abspath(path)) == os.path.abspath(self._core.folder): self._open(path)
+    def _open(self, p):
+        if sys.platform.startswith("win"): os.startfile(p)
+        elif sys.platform == "darwin": subprocess.Popen(["open", p])
+        else: subprocess.Popen(["xdg-open", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def already_running():
+    """OWO DROP for PC is already open: ask it to show its window, then bow out"""
+    import http.client
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", 48081, timeout=2); c.request("GET", "/api/show"); ok = c.getresponse().status == 200; c.close(); return ok
+    except OSError: return False
+
+
+def main():
+    love.install_crash_catcher()
+    if already_running(): return
+    core = Core()
+    try: core.start()
+    except OSError:
+        print("OWO DROP for PC: ports 48080/48081 are busy (another copy, or another app)."); return
+    api = Api(core)
+    win = webview.create_window("OWO DROP", os.path.join(HERE, "ui", "index.html"), js_api=api, width=880, height=640, min_size=(560, 460))
+    api._win = win
+    core.on_show = lambda: (win.restore(), win.show())
+    core.on_drop = love.dropped
+    love.opened()
+    updater.tidy(); updater.check()
+    def every_hour():
+        import time
+        while True: time.sleep(3600); updater.check()
+    import threading; threading.Thread(target=every_hour, daemon=True).start()
+
+    def on_drop(e):   # files dragged onto a phone card: the page says which card, the window gives the real paths
+        files = [f.get("pywebviewFullPath") for f in (e.get("dataTransfer", {}).get("files") or [])]
+        if not any(files):   # Linux file managers often send only file:// links: use the paths GTK caught
+            from urllib.parse import unquote
+            from webview.dom import _dnd_state
+            files = [unquote(p) for _, p in _dnd_state["paths"]]
+        try:
+            from webview.dom import _dnd_state; _dnd_state["paths"].clear()
+        except Exception: pass
+        to = api._to or ([core.state()["peers"][0]["ip"]] if len(core.state()["peers"]) == 1 else [])
+        for ip in to: core.send(ip, [f for f in files if f])
+
+    def ready():
+        win.dom.document.events.dragover += DOMEventHandler(lambda e: None, True, True)
+        win.dom.document.events.drop += DOMEventHandler(on_drop, True, True)
+
+    icon = os.path.join(HERE, "ui", "icon.png")
+    webview.start(ready, private_mode=True, icon=icon if os.path.exists(icon) else None)
+
+
+if __name__ == "__main__":
+    main()

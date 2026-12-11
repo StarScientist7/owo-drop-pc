@@ -1,0 +1,342 @@
+"""OWO DROP for PC: the engine. Finds phones running OWO DROP on the same Wi-Fi, takes files they offer
+(only after you say yes) and sends files to them (their person says yes too). Nothing here can be read from the Wi-Fi."""
+import hashlib, hmac, http.client, ipaddress, json, os, platform, re, secrets, socket, subprocess, sys, threading, time, uuid
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+
+UDP, PORT = 48080, 48081
+VERSION = "1.0"
+
+
+CONF = os.path.join(os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "owo-drop-pc", "settings.json")
+_conf_lock = threading.Lock()
+
+
+def settings():
+    try:
+        with open(CONF) as f: return json.load(f)
+    except (OSError, ValueError): return {}
+
+
+def save_setting(k, v):
+    """settings.json holds trust keys too, so only this user can read it"""
+    with _conf_lock:
+        s = settings(); s[k] = v
+        os.makedirs(os.path.dirname(CONF), exist_ok=True)
+        fd = os.open(CONF + ".part", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f: json.dump(s, f)
+        os.replace(CONF + ".part", CONF)
+
+
+def files_digest(files):
+    """the exact files an offer names: a trusted phone's signature covers these, so it can't be reused for other files"""
+    h = hashlib.sha256()
+    for f in files: h.update(f"{f.get('name', '')}\0{int(f.get('size', -1))}\n".encode())
+    return h.hexdigest()
+
+
+def text_digest(text):
+    return hashlib.sha256(text.encode()).hexdigest() if text else ""
+
+
+def device_name():
+    n = socket.gethostname().split(".")[0] or "Computer"
+    return n[:40]
+
+
+def downloads():
+    d = None
+    if sys.platform.startswith("linux"):
+        try: d = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=3).stdout.strip()
+        except Exception: d = None
+    d = d or os.path.join(os.path.expanduser("~"), "Downloads")
+    return os.path.join(d, "OWO DROP")
+
+
+def my_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: s.connect(("10.255.255.255", 1)); return s.getsockname()[0]   # no packet is sent: this just asks which address we'd use
+    except Exception: return ""
+    finally: s.close()
+
+
+def local(ip):
+    try: a = ipaddress.ip_address(ip); return a.is_private or a.is_link_local
+    except ValueError: return False
+
+
+def clean(name):
+    n = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", os.path.basename(str(name))).strip(" .")
+    return (n or "file")[:150]
+
+
+def unique(folder, name):
+    base, ext = os.path.splitext(name); p = os.path.join(folder, name); i = 1
+    while os.path.exists(p) or os.path.exists(p + ".part"): p = os.path.join(folder, f"{base} ({i}){ext}"); i += 1
+    return p
+
+
+class Core:
+    def __init__(self):
+        self.name, self.folder = device_name(), downloads()
+        self.peers, self.offers, self.xfers, self.jobs = {}, {}, [], {}
+        self.lock = threading.Lock()
+        self.ip, self.sock, self.http = "", None, None
+        self.on_show = lambda: None       # the window sets this
+        self.on_drop = None               # a drop finished (sent or caught): the love tracker counts it
+        self.ver = 0                      # bumps on every change, so the screen redraws only when needed
+        conf = settings()
+        self.id = conf.get("id") or uuid.uuid4().hex
+        if not conf.get("id"): save_setting("id", self.id)
+        self.trusted = conf.get("trusted") or {}   # phone id -> {name, key, since}
+        self.nonces = {}                  # signatures already used (no replays)
+        self.auto = None                  # the last offer caught without asking, for the screen's note
+
+    def changed(self): self.ver += 1
+
+    # ------------------------------------------------------------ hellos on the Wi-Fi
+    def start(self):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.bind(("", UDP)); self.sock = s
+        self.http = ThreadingHTTPServer(("", PORT), self._handler()); self.http.daemon_threads = True
+        for f in (self._listen, self._hello_loop, self.http.serve_forever): threading.Thread(target=f, daemon=True).start()
+
+    def _me(self): return json.dumps({"owo": "drop", "v": 1, "kind": "pc", "id": self.id, "name": self.name, "port": PORT, "caps": ["text"]}).encode()
+
+    def _hello(self, to=None):
+        self.ip = my_ip() or self.ip
+        targets = [to] if to else ["255.255.255.255"] + ([self.ip.rsplit(".", 1)[0] + ".255"] if self.ip else [])
+        for t in targets:
+            try: self.sock.sendto(self._me(), (t, UDP))
+            except OSError: pass
+
+    def _hello_loop(self):
+        while True:
+            self._hello()
+            now = time.time()
+            with self.lock:
+                gone = [ip for ip, p in self.peers.items() if now - p["seen"] > 12]
+                for ip in gone: del self.peers[ip]
+            if gone: self.changed()
+            time.sleep(3)
+
+    def _listen(self):
+        while True:
+            try: data, (ip, _) = self.sock.recvfrom(2048)
+            except OSError: continue
+            if ip == self.ip or not local(ip): continue
+            try: j = json.loads(data.decode())
+            except Exception: continue
+            kind = j.get("kind")   # phones, and other computers running OWO DROP for PC
+            if j.get("owo") != "drop" or kind not in ("phone", "pc") or (kind == "pc" and j.get("id") == self.id): continue
+            name = str(j.get("name") or ("A computer" if kind == "pc" else "A phone"))[:40]
+            with self.lock:
+                old = self.peers.get(ip); new = old is None or old["name"] != name
+                self.peers[ip] = {"ip": ip, "name": name, "kind": kind, "id": str(j.get("id") or "")[:64], "caps": [str(c) for c in (j.get("caps") or [])][:20], "port": int(j.get("port") or PORT), "seen": time.time()}
+            if new: self._hello(ip); self.changed()
+
+    # ------------------------------------------------------------ the inbox (phones send here)
+    def _handler(core):
+        class H(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.0"
+            def log_message(self, *a): pass
+            def _send(self, code, obj):
+                b = json.dumps(obj).encode()
+                self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            def do_GET(self):
+                if not local(self.client_address[0]): return self._send(403, {})
+                if self.path == "/api/show" and self.client_address[0] == "127.0.0.1": core.on_show(); return self._send(200, {})   # opened a second time: bring the window up
+                if self.path == "/api/info": return self._send(200, {"app": "owo-drop", "v": 1, "kind": "pc", "id": core.id, "name": core.name, "mode": "inbox"})
+                if self.path.startswith("/api/offer/"):
+                    o = core.offers.get(self.path.rsplit("/", 1)[1])
+                    if not o or o["ip"] != self.client_address[0]: return self._send(404, {"state": "gone"})
+                    r = {"state": o["state"]}
+                    if o.get("trust"): r["trust"] = o.pop("trust")    # the new key goes to this phone once, in its own answer
+                    return self._send(200, r)
+                self._send(404, {})
+            def do_POST(self):
+                if not local(self.client_address[0]) or self.path != "/api/offer": return self._send(404, {})
+                n = int(self.headers.get("Content-Length") or 0)
+                if not 0 < n < 200_000: return self._send(411, {})
+                try: j = json.loads(self.rfile.read(n))
+                except Exception: return self._send(400, {})
+                files = [{"name": clean(f.get("name", "file")), "size": int(f.get("size", -1))} for f in (j.get("files") or [])[:2000]]
+                text = str(j.get("text") or "")[:100_000]
+                if not files and not text: return self._send(400, {})
+                ip = self.client_address[0]
+                frm = str(j.get("from") or core.peers.get(ip, {}).get("name") or "A phone")[:40]
+                pid = str(j.get("id") or "")[:64]
+                o = {"id": uuid.uuid4().hex[:12], "from": frm, "ip": ip, "pid": pid, "files": files, "text": text, "state": "wait", "t": time.time()}
+                if core.signed(pid, j):                  # a trusted phone, and the signature is real: no question
+                    o["state"] = "yes"; core.auto = {"id": o["id"], "from": frm, "n": len(files), "note": bool(text)}
+                    core.trusted[pid]["name"] = frm; save_setting("trusted", core.trusted)
+                core.offers[o["id"]] = o
+                if text and o["state"] == "yes": core._note(o)
+                core.changed()
+                threading.Timer(120, lambda: o["state"] == "wait" and (o.update(state="late"), core.changed())).start()   # unanswered: the phone says "didn't answer"
+                self._send(200, {"id": o["id"]})
+            def do_PUT(self):
+                parts = self.path.split("/")             # /up/<offer>/<n>
+                o = core.offers.get(parts[2]) if len(parts) == 4 and parts[1] == "up" else None
+                if not o or not local(self.client_address[0]): return self._send(404, {})
+                if o["state"] != "yes": return self._send(403, {})
+                try: f = o["files"][int(parts[3])]
+                except (ValueError, IndexError): return self._send(404, {})
+                n = int(self.headers.get("Content-Length") or -1)
+                if n < 0: return self._send(411, {})
+                os.makedirs(core.folder, exist_ok=True)
+                path = unique(core.folder, f["name"])
+                x = core._xfer(os.path.basename(path), n, o["from"], True)
+                got = 0
+                try:
+                    with open(path + ".part", "wb") as out:
+                        while got < n:
+                            b = self.rfile.read(min(256 * 1024, n - got))
+                            if not b: break
+                            out.write(b); got += len(b); x["done"] = got; core.changed()
+                except OSError: pass
+                if got == n:
+                    os.replace(path + ".part", path); x.update(state="ok", path=path); core.changed()
+                    o["got"] = o.get("got", 0) + 1
+                    if o["got"] == len(o["files"]) and core.on_drop: core.on_drop()   # the whole drop landed here
+                    return self._send(200, {"ok": True})
+                try: os.remove(path + ".part")
+                except OSError: pass
+                x["state"] = "fail"; core.changed(); self._send(500, {})
+        return H
+
+    def _xfer(self, name, size, peer, incoming):
+        x = {"id": uuid.uuid4().hex[:8], "name": name, "size": size, "done": 0, "state": "go", "peer": peer, "in": incoming, "path": "", "t": time.time()}
+        with self.lock: self.xfers.insert(0, x); del self.xfers[60:]
+        self.changed(); return x
+
+    def answer(self, oid, yes, trust=False):
+        o = self.offers.get(oid)
+        if not o or o["state"] != "wait": return
+        if yes and trust and o.get("pid"):
+            key = secrets.token_hex(32)
+            self.trusted[o["pid"]] = {"name": o["from"], "key": key, "since": int(time.time())}
+            save_setting("trusted", self.trusted)
+            o["trust"] = {"pc": self.id, "key": key}
+        o["state"] = "yes" if yes else "no"
+        if yes and o.get("text"): self._note(o)
+        self.changed()
+
+    def _note(self, o):
+        """a note landed: it goes in the list with Copy (and Open, for a link)"""
+        x = self._xfer("Note", len(o["text"].encode()), o["from"], True)
+        x.update(state="ok", done=x["size"], note=o["text"])
+
+    # ------------------------------------------------------------ trusted phones
+    def signed(self, pid, j):
+        """True only for a trusted phone whose offer carries a fresh, unused signature over these exact files"""
+        t = self.trusted.get(pid)
+        if not t: return False
+        try: ts, nonce, proof = int(j.get("ts")), str(j.get("nonce"))[:64], str(j.get("proof"))
+        except (TypeError, ValueError): return False
+        now = time.time()
+        if abs(now - ts / 1000) > 300 or len(nonce) < 16: return False
+        self.nonces = {n: t0 for n, t0 in self.nonces.items() if now - t0 < 600}
+        if nonce in self.nonces: return False
+        text = str(j.get("text") or "")
+        msg = (f"{pid}|{ts}|{nonce}|{files_digest(j.get('files') or [])}" + (f"|{text_digest(text)}" if text else "")).encode()
+        good = hmac.new(t["key"].encode(), msg, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(good, proof): return False
+        self.nonces[nonce] = now
+        return True
+
+    def untrust(self, pid):
+        if self.trusted.pop(pid, None) is not None: save_setting("trusted", self.trusted); self.changed()
+
+    # ------------------------------------------------------------ sending to a phone
+    def send(self, ip, paths):
+        p = self.peers.get(ip)
+        paths = [q for q in paths if q and os.path.isfile(q)]
+        if not p or not paths: return
+        threading.Thread(target=self._send_job, args=(p, paths), daemon=True).start()
+
+    def send_text(self, ip, text):
+        """a note to a phone. Phones that know notes show it with Copy; older ones get it as a little .txt file"""
+        p = self.peers.get(ip); text = str(text or "").strip()[:100_000]
+        if not p or not text: return
+        if "text" in p.get("caps", []): return threading.Thread(target=self._text_job, args=(p, text), daemon=True).start()
+        import tempfile
+        d = tempfile.mkdtemp(prefix="owo-note-"); f = os.path.join(d, clean(f"Note from {self.name} {time.strftime('%Y-%m-%d %H.%M')}.txt"))
+        with open(f, "w", encoding="utf-8") as out: out.write(text + "\n")
+        def go():
+            try: self._send_job(p, [f])
+            finally:
+                try: os.remove(f); os.rmdir(d)
+                except OSError: pass
+        threading.Thread(target=go, daemon=True).start()
+
+    def _text_job(self, p, text):
+        to = p["name"]
+        try:
+            _, j = self._req(p, "POST", "/api/offer", json.dumps({"from": self.name, "files": [], "text": text}).encode())
+            oid = j["id"]; self._job(p["ip"], f"Waiting for {to} to {'click' if p.get('kind') == 'pc' else 'tap'} yes…"); t0 = time.time()
+            while True:
+                time.sleep(1)
+                _, s = self._req(p, "GET", f"/api/offer/{oid}")
+                if s.get("state") == "yes": x = self._xfer("Note", len(text.encode()), to, False); x.update(state="ok", done=x["size"], note=text); return self._job(p["ip"], f"Note delivered to {to}.")
+                if s.get("state") == "no": return self._job(p["ip"], f"{to} said no thanks.")
+                if s.get("state") != "wait" or time.time() - t0 > 180: return self._job(p["ip"], f"{to} didn't answer.")
+        except Exception:
+            self._job(p["ip"], f"That didn't go through. Is OWO DROP still open on {to}?")
+
+    def _job(self, ip, text): self.jobs[ip] = text; self.changed()
+
+    def _req(self, p, method, path, body=None, timeout=10):
+        c = http.client.HTTPConnection(p["ip"], p["port"], timeout=timeout)
+        c.request(method, path, body=body, headers={"Content-Type": "application/json", "User-Agent": f"OWO-DROP-PC/{VERSION} {self.name}"})
+        r = c.getresponse(); data = r.read(); c.close()
+        return r.status, (json.loads(data) if data else {})
+
+    def _send_job(self, p, paths):
+        to = p["name"]
+        try:
+            files = [{"name": os.path.basename(q), "size": os.path.getsize(q)} for q in paths]
+            _, j = self._req(p, "POST", "/api/offer", json.dumps({"from": self.name, "files": files}).encode())
+            oid = j["id"]
+            self._job(p["ip"], f"Waiting for {to} to {'click' if p.get('kind') == 'pc' else 'tap'} yes…")
+            t0 = time.time()
+            while True:
+                time.sleep(1)
+                _, s = self._req(p, "GET", f"/api/offer/{oid}")
+                if s.get("state") == "yes": break
+                if s.get("state") == "no": return self._job(p["ip"], f"{to} said no thanks.")
+                if s.get("state") != "wait" or time.time() - t0 > 180: return self._job(p["ip"], f"{to} didn't answer.")
+            self._job(p["ip"], f"Dropping to {to}…")
+            ok = 0
+            for i, q in enumerate(paths):
+                size = os.path.getsize(q); x = self._xfer(os.path.basename(q), size, to, False)
+                try:
+                    c = http.client.HTTPConnection(p["ip"], p["port"], timeout=30)
+                    c.putrequest("PUT", f"/up/{oid}/{i}"); c.putheader("Content-Length", str(size)); c.putheader("User-Agent", f"OWO-DROP-PC/{VERSION} {self.name}"); c.endheaders()
+                    with open(q, "rb") as f:
+                        while True:
+                            b = f.read(256 * 1024)
+                            if not b: break
+                            c.send(b); x["done"] += len(b); self.changed()
+                    r = c.getresponse(); r.read(); c.close()
+                    x["state"] = "ok" if r.status == 200 else "fail"
+                except OSError: x["state"] = "fail"
+                ok += x["state"] == "ok"; self.changed()
+            n = len(paths)
+            if ok and self.on_drop: self.on_drop()
+            self._job(p["ip"], f"Landed! {n} {'file' if n == 1 else 'files'} dropped to {to}." if ok == n else f"{ok} of {n} landed. Try the rest again.")
+        except Exception:
+            self._job(p["ip"], f"That didn't go through. Is OWO DROP still open on {to}?")
+
+    # ------------------------------------------------------------ for the screen
+    def state(self):
+        now = time.time()
+        with self.lock:
+            peers = sorted(self.peers.values(), key=lambda p: p["name"].lower())
+            xfers = [dict(x) for x in self.xfers[:30]]
+        waiting = [o for o in self.offers.values() if o["state"] == "wait"]
+        peers = [dict(p, trusted=p.get("id") in self.trusted) for p in peers]
+        trusted = sorted(({"id": k, "name": v["name"]} for k, v in self.trusted.items()), key=lambda t: t["name"].lower())
+        offer = {k: v for k, v in waiting[0].items() if k != "trust"} if waiting else None
+        return {"ver": self.ver, "version": VERSION, "name": self.name, "folder": self.folder, "ip": self.ip, "peers": peers, "jobs": dict(self.jobs),
+                "offer": offer, "xfers": xfers, "moving": any(x["state"] == "go" for x in xfers), "trusted": trusted, "auto": self.auto}
