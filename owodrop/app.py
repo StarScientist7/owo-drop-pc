@@ -49,6 +49,7 @@ class Api:
     def target(self, ips): self._to = [ips] if isinstance(ips, str) else list(ips or [])   # where a drop goes: one phone, or all the ticked ones
     def sharing(self): return love.sharing()
     def set_sharing(self, on): love.set_sharing(on)
+    def share_nudge(self): return love.share_nudge()
     def sky(self): return settings().get("sky", "auto")          # auto (follow the computer), day or night
     def set_sky(self, v):
         if v in ("auto", "day", "night"): save_setting("sky", v)

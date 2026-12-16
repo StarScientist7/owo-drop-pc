@@ -20,8 +20,22 @@ def sharing():
     notes the person writes to STAR, and replies, still go."""
     return settings().get("share", True) is not False
 
+NUDGES = ["Psst… counts are off, so STAR can't tell anyone uses me. Flip them back on in ⚙? 🙏",
+          "With counts off, STAR's flying blind. They're only numbers! The switch is in ⚙.",
+          "Last time I'll ask, promise: counts help keep me free. Back on in ⚙, if you like."]
+
+def share_nudge():
+    """counts switched off: one casual line a week later, then once a month, 3 times ever"""
+    if sharing(): return None
+    s = settings(); n = s.get("share_nudges", 0); off = s.get("share_off_at", 0); last = s.get("share_nudge_at", 0)
+    if n >= len(NUDGES) or not off: return None
+    if time.time() < (last + 30 * 86400 if last else off + 7 * 86400): return None
+    save_setting("share_nudges", n + 1); save_setting("share_nudge_at", time.time())
+    return NUDGES[n]
+
 def set_sharing(on):
     save_setting("share", bool(on))
+    if not on: save_setting("share_off_at", time.time())
     if not on and not OFF:
         def go():
             try:

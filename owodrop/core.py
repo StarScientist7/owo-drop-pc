@@ -4,7 +4,7 @@ import hashlib, hmac, http.client, ipaddress, json, os, platform, re, secrets, s
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 UDP, PORT = 48080, 48081
-VERSION = "1.1"
+VERSION = "1.1.1"
 
 
 CONF = os.path.join(os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "owo-drop-pc", "settings.json")

@@ -261,6 +261,9 @@ button.go { background: var(--navy); color: var(--sky2); }
   <p class="hint" style="font-size:15px;color:var(--navy);line-height:1.45">The app closed on you last time. Sorry! A short note about what broke (nothing personal) is on its way to STAR, so the fix comes in the next update.</p>
   <p class="hint">Remember what you clicked just before? Telling STAR gets it fixed twice as fast. (Speed not scientifically measured.)</p>
   <div class="row"><button onclick="$('#oops').classList.remove('on')">Not now</button><button class="go" onclick="$('#oops').classList.remove('on'); writeLetter()">Tell STAR what happened</button></div></div></div>
+<div class="modal" id="shareAsk" role="dialog" aria-label="Before you switch off"><div class="box"><h2>Before you switch off…</h2>
+  <p class="hint" style="font-size:15px;color:var(--navy);line-height:1.45">These counts are only numbers: how often the app opens, minutes used, drops finished. They show STAR which apps people really use and what to fix first, and keep the apps free. No names, no files, no messages. Ever.</p>
+  <div class="row"><button onclick="shareAnswer(false)">Switch off</button><button class="go" onclick="shareAnswer(true)">Keep sharing ♥</button></div></div></div>
 <div id="tourCatch"></div><div id="spot"></div>
 <div id="tip" role="dialog" aria-live="polite"><div class="k" id="tipK"></div><div class="t" id="tipT"></div>
   <div class="row"><button class="skip" onclick="tourEnd()">Skip</button><button id="tipBack" onclick="tourGo(-1)">Back</button><button class="go" id="tipNext" onclick="tourGo(1)">Next</button></div></div>
@@ -309,7 +312,14 @@ addEventListener('pywebviewready', async () => { try { skyPick = await pywebview
 // Share anonymous counts: on/off (⚙)
 let shareOn = true;
 function drawSharePick() { document.querySelectorAll('#share-pick button').forEach(b => { const on = (b.dataset.v === '1') === shareOn; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.setAttribute('role', 'radio'); }); }
-document.querySelectorAll('#share-pick button').forEach(b => b.onclick = () => { shareOn = b.dataset.v === '1'; drawSharePick(); pywebview.api.set_sharing(shareOn); });
+document.querySelectorAll('#share-pick button').forEach(b => b.onclick = () => {
+  const on = b.dataset.v === '1'; if (on === shareOn) return;
+  if (!on) { $('#shareAsk').classList.add('on'); return; }          // a tiny "why" first
+  shareOn = true; drawSharePick(); pywebview.api.set_sharing(true);
+});
+function shareAnswer(keep) { $('#shareAsk').classList.remove('on'); if (keep) return; shareOn = false; drawSharePick(); pywebview.api.set_sharing(false); }
+// counts off: a casual reminder a week later, then monthly, 3 times ever
+addEventListener('pywebviewready', () => setTimeout(async () => { try { const l = await pywebview.api.share_nudge(); if (l) toast(l); } catch (e) {} }, 6000));
 addEventListener('pywebviewready', async () => { try { shareOn = await pywebview.api.sharing(); } catch (e) {} drawSharePick(); });
 drawSharePick();
 // settings panel: the gear opens it; a click outside or Esc closes it
@@ -421,12 +431,8 @@ addEventListener('pywebviewready', async () => { try { if (await pywebview.api.c
 // ------------------------------------------------------------ What's new (once after an update)
 // STAR's rule: at most 5 items, at most 2 jokes (the share line + one more); data jokes only where data costs money.
 // Update FOR and ITEMS with every release.
-const WHATS = { for: '1.1', items: () => [
-  ['Now on Windows', 'OWO DROP for PC runs on Windows 10 and 11 too. Your Windows friends just ran out of excuses.'],
-  ['Drop to any device', 'Click 🌐 Drop to any device: any phone, iPhone or laptop on this Wi-Fi opens a link or scans the QR and saves your files. No app needed on their side.'],
-  ['Pick your folder', 'Choose where caught files land: ⚙ › Files land in › Change…'],
-  ['Your counts, your call', 'New in ⚙: turn the anonymous daily counts off any time. No names, files or messages were ever in them.'],
-  ['Tidier window', 'Slim scrollbars on the window edge, and easier-to-read card messages at night.'],
+const WHATS = { for: '1.1.1', items: () => [
+  ['Counts, explained', "Switching the anonymous counts off in ⚙ now shows you first what they're for. Saying no is still one click. OWO may sigh about it once in a while."],
 ].slice(0, 5) };
 async function newsTick() {
   let v = null; try { v = await pywebview.api.whatsnew_due(); } catch (e) { return; }
