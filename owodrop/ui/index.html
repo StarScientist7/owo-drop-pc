@@ -187,7 +187,7 @@ button.go { background: var(--navy); color: var(--sky2); }
 <div id="panel" role="dialog" aria-label="Settings">
   <h3>Settings</h3>
   <div class="item"><div class="k">SKY</div><div class="seg" id="sky-pick" role="radiogroup" aria-label="Sky"><button data-v="auto" title="Follow this computer's light or dark setting">System</button><button data-v="day" title="Always day flight">Day</button><button data-v="night" title="Always night flight">Night</button></div></div>
-  <div class="item"><div class="k">FILES LAND IN</div><div class="v" id="where">Downloads › OWO DROP</div><button id="folder" onclick="pywebview.api.open_folder()">Open folder</button></div>
+  <div class="item"><div class="k">FILES LAND IN</div><div class="v" id="where">Downloads › OWO DROP</div><button id="folder" onclick="pywebview.api.open_folder()">Open folder</button> <button id="folderPick" onclick="pickFolder()">Change…</button> <button id="folderBack" onclick="folderBack()" style="display:none">Reset</button></div>
   <div class="item"><div class="k">INVITE FRIENDS</div>
     <div class="shelf"><img id="kPin" src="keepsake_pin.svg" alt="Silver Pin" title="Silver Pin: 5 friends"><img id="kCrown" src="keepsake_crown.svg" alt="Gold Crown" title="Gold Crown: 20 friends"><span class="ladder" id="ladder">Getting your code…</span></div>
     <div class="mycode" id="mycodeRow" style="display:none">Your code <b id="mycode"></b><button onclick="copyInvite()">Copy invite</button></div>
@@ -284,6 +284,14 @@ addEventListener('mousedown', e => { if ($('#panel').classList.contains('on') &&
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#panel').classList.contains('on')) panel(false); });
 window.owoState = () => S;   // pilot.js: he carries a crate while files move
 
+function pickFolder() {
+  pywebview.api.pick_folder().then(p => {
+    if (p === 'no') toast("Can't save in that folder. Pick another one.");
+    else if (p) { toast('New catches land in ' + p + ' ✓'); $('#folderBack').style.display = ''; }
+  });
+}
+function folderBack() { pywebview.api.reset_folder().then(p => { toast('Back to ' + p + ' ✓'); $('#folderBack').style.display = 'none'; }); }
+window.addEventListener('pywebviewready', () => pywebview.api.folder_picked().then(b => { if (b) $('#folderBack').style.display = ''; }));
 function draw() {
   $('#me').textContent = 'This computer: ' + S.name;
   $('#where').textContent = S.folder; $('#ver').textContent = 'OWO DROP for PC ' + (S.version || '');

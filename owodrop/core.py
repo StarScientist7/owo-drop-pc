@@ -44,6 +44,9 @@ def device_name():
 
 
 def downloads():
+    """the folder caught files land in: the one the user picked in Settings, else Downloads › OWO DROP"""
+    mine = settings().get("folder")
+    if mine and os.path.isdir(mine) and os.access(mine, os.W_OK): return mine
     d = None
     if sys.platform.startswith("linux"):
         try: d = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=3).stdout.strip()

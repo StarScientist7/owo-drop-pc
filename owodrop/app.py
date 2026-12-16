@@ -54,9 +54,25 @@ class Api:
         paths = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True)
         if paths:
             for ip in ([ips] if isinstance(ips, str) else ips): self._core.send(ip, list(paths))
+    def pick_folder(self):
+        """Settings › Change: the system's own folder picker; new catches land there from now on"""
+        got = self._win.create_file_dialog(webview.FileDialog.FOLDER, directory=self._core.folder if os.path.isdir(self._core.folder) else "")
+        p = got[0] if isinstance(got, (list, tuple)) and got else got
+        if not p: return None
+        if not (os.path.isdir(p) and os.access(p, os.W_OK)): return "no"
+        self._seen = getattr(self, "_seen", set()) | {os.path.abspath(self._core.folder)}
+        save_setting("folder", os.path.abspath(p)); self._core.folder = os.path.abspath(p); self._core.changed(); return self._core.folder
+    def reset_folder(self):
+        self._seen = getattr(self, "_seen", set()) | {os.path.abspath(self._core.folder)}
+        save_setting("folder", None)
+        from core import downloads
+        self._core.folder = downloads(); self._core.changed(); return self._core.folder
+    def folder_picked(self): return bool(settings().get("folder"))
     def open_folder(self): os.makedirs(self._core.folder, exist_ok=True); self._open(self._core.folder)
     def open_file(self, path):
-        if path and os.path.exists(path) and os.path.dirname(os.path.abspath(path)) == os.path.abspath(self._core.folder): self._open(path)
+        # files caught before a folder change still open (only from folders DROP has saved into)
+        seen = getattr(self, "_seen", set()) | {os.path.abspath(self._core.folder)}
+        if path and os.path.exists(path) and os.path.dirname(os.path.abspath(path)) in seen: self._open(path)
     def _open(self, p):
         if sys.platform.startswith("win"): os.startfile(p)
         elif sys.platform == "darwin": subprocess.Popen(["open", p])
@@ -93,9 +109,11 @@ def main():
     def on_drop(e):   # files dragged onto a phone card: the page says which card, the window gives the real paths
         files = [f.get("pywebviewFullPath") for f in (e.get("dataTransfer", {}).get("files") or [])]
         if not any(files):   # Linux file managers often send only file:// links: use the paths GTK caught
-            from urllib.parse import unquote
-            from webview.dom import _dnd_state
-            files = [unquote(p) for _, p in _dnd_state["paths"]]
+            try:
+                from urllib.parse import unquote
+                from webview.dom import _dnd_state
+                files = [unquote(p) for _, p in _dnd_state["paths"]]
+            except Exception: files = []     # Windows always gives full paths; nothing to fall back on
         try:
             from webview.dom import _dnd_state; _dnd_state["paths"].clear()
         except Exception: pass
