@@ -16,6 +16,8 @@ body { background: linear-gradient(180deg, var(--sky1), var(--sky2) 55%, var(--s
 .night .star { opacity: .7; }
 #pilot { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 main { position: relative; z-index: 2; max-width: 760px; margin: 0 auto; padding: 26px 26px 18px; height: 100%; display: flex; flex-direction: column; overflow-y: auto; }
+/* Windows draws a plain grey scrollbar (Linux hides it): keep it slim and in DROP's colours */
+* { scrollbar-width: thin; scrollbar-color: #ff8a3d99 transparent; }
 header { display: flex; align-items: baseline; gap: 10px; }
 h1 { font-size: 34px; margin: 0; font-weight: 700; letter-spacing: .5px; color: var(--navy); text-shadow: 0 2px 0 #ffffff40; }
 h1 small { font-size: 15px; font-weight: 500; color: var(--rust); margin-left: 4px; }
@@ -28,6 +30,7 @@ h1 small { font-size: 15px; font-weight: 500; color: var(--rust); margin-left: 4
 .phone b { display: block; font-size: 19px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .phone span { font-size: 13px; color: var(--ink2); }
 .phone .job { margin-top: 8px; color: var(--rust); font-weight: 500; font-size: 13px; }
+.night .phone .job { color: #ffd2b3; text-shadow: 0 1px 2px #0008; }   /* readable on the night glow */
 .phone svg { width: 34px; height: 34px; }
 /* phone tiles: plain cards like DROP's phone widgets, with a colour glow rising from the bottom edge (each phone its own) */
 .phone { --a: #ff8a3d; --b: #ffb48a; --c: #ffc66b; position: relative; overflow: hidden; padding: 13px 15px; border-radius: 18px; }
