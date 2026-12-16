@@ -88,6 +88,12 @@ def already_running():
 
 
 def main():
+    if getattr(sys, "frozen", False):   # the Windows build has no console: keep what it says in a small log
+        try:
+            d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "owo-drop-pc"); os.makedirs(d, exist_ok=True)
+            sys.stdout = sys.stderr = open(os.path.join(d, "log.txt"), "w", encoding="utf-8", buffering=1)
+            import faulthandler; faulthandler.enable(sys.stderr)
+        except OSError: pass
     love.install_crash_catcher()
     if already_running(): return
     core = Core()
