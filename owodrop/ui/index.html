@@ -6,7 +6,7 @@
 :root.night { --sky1:#0b1330; --sky2:#1b2650; --sky3:#4a3a5e; --card:#1a2448e6; --edge:#2c3a6a; --navy:#eef2ff; --ink2:#a8b4d8; --pale:#24305a; --bar:#2c3a6a; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font: 15px/1.4 Fredoka, system-ui, sans-serif; color: var(--navy); user-select: none; }
-body { background: linear-gradient(180deg, var(--sky1), var(--sky2) 55%, var(--sky3)); overflow: hidden; }
+body { background: linear-gradient(180deg, var(--sky1), var(--sky2) 55%, var(--sky3)) fixed; overflow-x: hidden; overflow-y: auto; }   /* the window scrolls, so the bar hugs the right edge */
 #sky { position: fixed; inset: 0; pointer-events: none; }
 .cloud { position: absolute; width: 140px; height: 38px; border-radius: 40px; background: #ffffff88; animation: drift linear infinite; }
 .cloud::before { content: ""; position: absolute; left: 30px; top: -20px; width: 60px; height: 50px; border-radius: 50%; background: inherit; }
@@ -15,8 +15,8 @@ body { background: linear-gradient(180deg, var(--sky1), var(--sky2) 55%, var(--s
 .star { position: absolute; width: 2px; height: 2px; background: #fff; border-radius: 50%; opacity: 0; }
 .night .star { opacity: .7; }
 #pilot { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-main { position: relative; z-index: 2; max-width: 760px; margin: 0 auto; padding: 26px 26px 18px; height: 100%; display: flex; flex-direction: column; overflow-y: auto; }
-/* Windows draws a plain grey scrollbar (Linux hides it): keep it slim and in DROP's colours */
+main { position: relative; z-index: 2; max-width: 760px; margin: 0 auto; padding: 26px 26px 18px; min-height: 100%; display: flex; flex-direction: column; }
+/* slim scrollbars in DROP's colours (Windows draws plain grey ones otherwise) */
 * { scrollbar-width: thin; scrollbar-color: #ff8a3d99 transparent; }
 header { display: flex; align-items: baseline; gap: 10px; }
 h1 { font-size: 34px; margin: 0; font-weight: 700; letter-spacing: .5px; color: var(--navy); text-shadow: 0 2px 0 #ffffff40; }

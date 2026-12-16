@@ -79,6 +79,7 @@ def _system():
 
 def _installed():
     here = os.path.dirname(os.path.abspath(__file__))
+    if platform.system() == "Windows" and "\\WindowsApps\\" in here: return "store"   # Microsoft Store: the Store updates it, never itself
     return "deb" if here.startswith("/usr/share/") else "windows" if platform.system() == "Windows" else "source"
 
 

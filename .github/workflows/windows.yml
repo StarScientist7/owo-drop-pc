@@ -55,6 +55,54 @@ jobs:
           $log = "$env:LOCALAPPDATA\owo-drop-pc\log.txt"
           if (Test-Path $log) { "---- app log ----"; Get-Content $log -Tail 60; Copy-Item $log dist\log.txt }
           if (!(Get-Process "OWO DROP" -ErrorAction SilentlyContinue)) { throw "OWO DROP closed by itself" }
+      - name: Microsoft Store package (MSIX)
+        shell: pwsh
+        env:
+          # from Partner Center > Product identity once OWO DROP is reserved there (repository variables); test values until then
+          MSIX_NAME: ${{ vars.MSIX_NAME || 'StarScientist.OWODROPforPC' }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=StarScientist' }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME || 'StarScientist' }}
+        run: |
+          $v = python -c "import sys; sys.path.insert(0,'owodrop'); import core; p=(core.VERSION.split('.')+['0','0','0'])[:3]; print('.'.join(p)+'.0')"
+          $stage = "build\msix"; Remove-Item $stage -Recurse -Force -EA 0
+          Copy-Item "dist\OWO DROP" $stage -Recurse
+          Copy-Item windows\msix\Assets "$stage\Assets" -Recurse
+          (Get-Content windows\msix\AppxManifest.xml -Raw).Replace('@NAME@', $env:MSIX_NAME).Replace('@PUBLISHER@', $env:MSIX_PUBLISHER).Replace('@PUBLISHER_NAME@', $env:MSIX_PUBLISHER_NAME).Replace('@VERSION@', $v) |
+            Set-Content "$stage\AppxManifest.xml" -Encoding utf8
+          $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $kit.FullName pack /d $stage /p dist\owo-drop-pc-store.msix /o
+          if ($LASTEXITCODE) { throw "makeappx failed" }
+          "version $v"; Get-Item dist\owo-drop-pc-store.msix | Format-List Name, Length
+      - name: Store package - install a test-signed copy, open, check it answers
+        shell: pwsh
+        env:
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=StarScientist' }}
+        run: |
+          Get-Process "OWO DROP" -EA 0 | Stop-Process -Force; Start-Sleep 2
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $env:MSIX_PUBLISHER -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(30)
+          $pw = ConvertTo-SecureString -String "owo-test" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath build\test.pfx -Password $pw | Out-Null
+          Export-Certificate -Cert $cert -FilePath dist\owo-drop-pc-store-test.cer | Out-Null
+          Import-Certificate -FilePath dist\owo-drop-pc-store-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Copy-Item dist\owo-drop-pc-store.msix dist\owo-drop-pc-store-test.msix
+          $sign = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $sign.FullName sign /fd SHA256 /f build\test.pfx /p owo-test dist\owo-drop-pc-store-test.msix
+          if ($LASTEXITCODE) { throw "signtool failed" }
+          Add-AppxPackage dist\owo-drop-pc-store-test.msix
+          $pkg = Get-AppxPackage | ? { $_.Name -like '*OWODROP*' }; $pkg | Format-List Name, Version, InstallLocation
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
+          $ok = $false
+          foreach ($i in 1..30) { Start-Sleep 2; try { $r = Invoke-RestMethod http://127.0.0.1:48081/api/info -TimeoutSec 3; $r | ConvertTo-Json -Compress; $ok = $true; break } catch {} }
+          if (!$ok) { throw "Store copy did not answer on port 48081" }
+          Start-Sleep 6
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\dist\screen-store.png")
+          $log = Get-ChildItem "$env:LOCALAPPDATA\Packages\*OWODROP*\LocalCache\Local\owo-drop-pc\log.txt" -EA 0 | Select-Object -First 1
+          if ($log) { "---- store app log ----"; Get-Content $log.FullName -Tail 30 }
+          if (!(Get-Process "OWO DROP" -EA 0)) { throw "Store copy closed by itself" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,3 +111,7 @@ jobs:
             dist/owo-drop-pc-setup.exe
             dist/screen.png
             dist/log.txt
+            dist/owo-drop-pc-store.msix
+            dist/owo-drop-pc-store-test.msix
+            dist/owo-drop-pc-store-test.cer
+            dist/screen-store.png
