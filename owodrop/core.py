@@ -93,6 +93,7 @@ class Core:
         self.trusted = conf.get("trusted") or {}   # phone id -> {name, key, since}
         self.nonces = {}                  # signatures already used (no replays)
         self.auto = None                  # the last offer caught without asking, for the screen's note
+        self.share = None                 # "Drop to any device": {key, files, t}; only a browser with the key's link gets in
 
     def changed(self): self.ver += 1
 
@@ -138,6 +139,39 @@ class Core:
                 self.peers[ip] = {"ip": ip, "name": name, "kind": kind, "id": str(j.get("id") or "")[:64], "caps": [str(c) for c in (j.get("caps") or [])][:20], "port": int(j.get("port") or PORT), "seen": time.time()}
             if new: self._hello(ip); self.changed()
 
+    # ------------------------------------------------------------ drop to any device (a browser, no app needed)
+    def share_start(self, paths):
+        import mimetypes
+        files = []
+        for p in paths:
+            try: files.append({"name": os.path.basename(p), "size": os.path.getsize(p), "path": p, "mime": mimetypes.guess_type(p)[0] or "application/octet-stream"})
+            except OSError: pass
+        if not files: return None
+        key = (self.share or {}).get("key") or secrets.token_hex(4)     # adding files keeps the same link
+        self.share = {"key": key, "files": files, "t": time.time()}
+        self.changed(); return self.share_view()
+
+    def share_stop(self): self.share = None; self.changed()
+
+    def share_url(self): return f"http://{self.ip or '127.0.0.1'}:{PORT}/?k={self.share['key']}" if self.share else ""
+
+    def share_view(self):
+        sh = self.share
+        if not sh: return None
+        url = self.share_url()
+        if sh.get("qr_for") != url:          # a new link (or a new Wi-Fi address): draw its code once
+            try:
+                import qrcode, qrcode.image.svg
+                sh["qr"] = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=1).to_string(encoding="unicode")
+            except Exception: sh["qr"] = ""
+            sh["qr_for"] = url
+        return {"url": url, "short": url.split("//", 1)[1], "qr": sh["qr"], "files": [{"name": f["name"], "size": f["size"]} for f in sh["files"]]}
+
+    @staticmethod
+    def who_is(ua, ip):
+        return ("an iPhone" if "iPhone" in ua else "an iPad" if "iPad" in ua else "an Android phone" if "Android" in ua
+                else "a laptop" if any(w in ua for w in ("Macintosh", "Windows", "Linux", "CrOS")) else f"a device ({ip})")
+
     # ------------------------------------------------------------ the inbox (phones send here)
     def _handler(core):
         class H(BaseHTTPRequestHandler):
@@ -145,9 +179,97 @@ class Core:
             def log_message(self, *a): pass
             def _send(self, code, obj):
                 b = json.dumps(obj).encode()
-                self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+                self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return True
+            def _page(self, code, html, cookie=""):
+                b = html.encode()
+                self.send_response(code); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "no-store")
+                if cookie: self.send_header("Set-Cookie", cookie)
+                self.end_headers(); self.wfile.write(b); return True
+            def _browser(self):
+                """the drop page and its files, for a browser that opened the full link (its key); None = not a browser request"""
+                from urllib.parse import urlsplit, parse_qs
+                sh, u = core.share, urlsplit(self.path)
+                qk = (parse_qs(u.query).get("k") or [""])[0]
+                ck = next((c.split("=", 1)[1] for c in (self.headers.get("Cookie") or "").replace(" ", "").split(";") if c.startswith("owo=")), "")
+                ok = bool(sh) and sh["key"] in (qk, ck)
+                p = u.path
+                if p == "/":
+                    if not ok:
+                        msg = ("This link has ended. Ask them to drop again." if qk else "Almost! Type the whole link shown on the computer, including the bit after ?k=") if sh or qk else "Nothing being dropped here right now."
+                        return self._page(403, "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='font:18px sans-serif;padding:24px;color:#14324A;background:#F4F8FB'><b>OWO DROP</b><p>" + msg + "</p>") or True
+                    return self._page(200, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "browser.html"), encoding="utf-8").read(),
+                                      f"owo={sh['key']}; Path=/; SameSite=Strict" if qk == sh["key"] else "")
+                if not ok: return None
+                files = sh["files"]
+                if p == "/api/info":
+                    return self._send(200, {"app": "owo-drop", "v": 1, "kind": "pc", "name": core.name, "mode": "drop",
+                                            "files": [{"name": f["name"], "size": f["size"], "mime": f["mime"]} for f in files]}) or True
+                if p == "/owo-drop.apk":
+                    self.send_response(302); self.send_header("Location", "https://github.com/StarScientist7/owo-drop/releases/latest/download/owo-drop.apk"); self.end_headers(); return True
+                if p.startswith(("/f/", "/t/")):
+                    try: f = files[int(p[3:])]
+                    except (ValueError, IndexError): return self._send(404, {}) or True
+                    if p.startswith("/t/") and not f["mime"].startswith("image/"): return self._send(404, {}) or True   # small pictures only; others get a plain tile
+                    return self._file(f, p.startswith("/f/"))
+                if p == "/all.zip": return self._zip(files)
+                return None
+            def _file(self, f, count):
+                try: size = os.path.getsize(f["path"]); fh = open(f["path"], "rb")
+                except OSError: return self._send(404, {}) or True
+                start, end = 0, size - 1
+                m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+                if m and (m.group(1) or m.group(2)):          # carry on where a broken download stopped
+                    if m.group(1): start = int(m.group(1)); end = int(m.group(2)) if m.group(2) else size - 1
+                    else: start = max(0, size - int(m.group(2)))
+                    end = min(end, size - 1)
+                    if start > end: fh.close(); return self._send(416, {}) or True
+                    self.send_response(206); self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                else: self.send_response(200)
+                n = end - start + 1
+                self.send_header("Content-Type", f["mime"]); self.send_header("Content-Length", str(n)); self.send_header("Accept-Ranges", "bytes")
+                if count:
+                    from urllib.parse import quote
+                    self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(f['name'])}")
+                self.end_headers()
+                x = core._xfer(f["name"], n, core.who_is(self.headers.get("User-Agent") or "", self.client_address[0]), False) if count else None
+                try:
+                    with fh:
+                        fh.seek(start); left = n
+                        while left > 0:
+                            b = fh.read(min(256 * 1024, left))
+                            if not b: break
+                            self.wfile.write(b); left -= len(b)
+                            if x: x["done"] = n - left; core.changed()
+                    if x: x["state"] = "ok" if left == 0 else "fail"; core.changed()
+                    if x and left == 0 and core.on_drop: core.on_drop()
+                except OSError:
+                    if x: x["state"] = "fail"; core.changed()
+                return True
+            def _zip(self, files):
+                import zipfile
+                self.send_response(200); self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", 'attachment; filename="OWO DROP.zip"'); self.end_headers()
+                total = sum(f["size"] for f in files)
+                x = core._xfer(f"{len(files)} files (zip)", total, core.who_is(self.headers.get("User-Agent") or "", self.client_address[0]), False)
+                class W:                                  # zipfile writes straight to the browser, counting as it goes
+                    def __init__(s): s.n = 0
+                    def write(s, b): self.wfile.write(b); s.n += len(b); x["done"] = min(total, s.n); core.changed(); return len(b)
+                    def flush(s): pass
+                try:
+                    with zipfile.ZipFile(W(), "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+                        names = set()
+                        for f in files:
+                            nm, i = f["name"], 1
+                            while nm in names: i += 1; b, e = os.path.splitext(f["name"]); nm = f"{b} ({i}){e}"
+                            names.add(nm); z.write(f["path"], nm)
+                    x["state"] = "ok"; x["done"] = total; core.changed()
+                    if core.on_drop: core.on_drop()
+                except OSError: x["state"] = "fail"; core.changed()
+                return True
             def do_GET(self):
                 if not local(self.client_address[0]): return self._send(403, {})
+                if self._browser(): return
                 if self.path == "/api/show" and self.client_address[0] == "127.0.0.1": core.on_show(); return self._send(200, {})   # opened a second time: bring the window up
                 if self.path == "/api/info": return self._send(200, {"app": "owo-drop", "v": 1, "kind": "pc", "id": core.id, "name": core.name, "mode": "inbox"})
                 if self.path.startswith("/api/offer/"):
@@ -342,4 +464,5 @@ class Core:
         trusted = sorted(({"id": k, "name": v["name"]} for k, v in self.trusted.items()), key=lambda t: t["name"].lower())
         offer = {k: v for k, v in waiting[0].items() if k != "trust"} if waiting else None
         return {"ver": self.ver, "version": VERSION, "name": self.name, "folder": self.folder, "ip": self.ip, "peers": peers, "jobs": dict(self.jobs),
-                "offer": offer, "xfers": xfers, "moving": any(x["state"] == "go" for x in xfers), "trusted": trusted, "auto": self.auto}
+                "offer": offer, "xfers": xfers, "moving": any(x["state"] == "go" for x in xfers), "trusted": trusted, "auto": self.auto,
+                "share": self.share_view()}

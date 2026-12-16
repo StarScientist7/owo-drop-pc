@@ -54,6 +54,11 @@ class Api:
         paths = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True)
         if paths:
             for ip in ([ips] if isinstance(ips, str) else ips): self._core.send(ip, list(paths))
+    def share_pick(self):
+        """Drop to any device: pick files, get a link + QR any browser on this Wi-Fi can open (no app needed)"""
+        paths = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True)
+        return self._core.share_start(list(paths)) if paths else None
+    def share_stop(self): self._core.share_stop()
     def pick_folder(self):
         """Settings › Change: the system's own folder picker; new catches land there from now on"""
         got = self._win.create_file_dialog(webview.FileDialog.FOLDER, directory=self._core.folder if os.path.isdir(self._core.folder) else "")
