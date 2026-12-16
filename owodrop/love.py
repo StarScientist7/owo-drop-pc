@@ -13,7 +13,7 @@ from core import settings, save_setting, VERSION
 DB = "https://owo-stats-default-rtdb.europe-west1.firebasedatabase.app"
 KEY = "AIzaSyCLVbj9ldx5mRm_Bxtjl1fmqnthWth8ZNc"   # public web key of the owo-stats project (every OWO app ships it)
 APP = os.environ.get("OWO_LOVE_APP", "owo-droppc")
-OFF = os.environ.get("OWO_LOVE_OFF") == "1"
+OFF = os.environ.get("OWO_LOVE_OFF") == "1" or os.environ.get("GITHUB_ACTIONS") == "true"   # GitHub's build machines are tests, not people
 BEAT = 3          # seconds between live beats while the window is in front
 KEEP_DAYS = 14
 lock = threading.Lock()
@@ -58,6 +58,14 @@ def _country():
             p = line.split("\t")
             if len(p) > 2 and p[2].strip() == z: return p[0]
     except OSError: pass
+    if platform.system() == "Windows":      # Windows knows the country itself ("UG"); its language names ("English_United States") don't
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(16)
+            if ctypes.windll.kernel32.GetUserDefaultGeoName(buf, 16) and len(buf.value) == 2: return buf.value.upper()
+            if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, 16) and "-" in buf.value: return buf.value.split("-")[-1][:2].upper()
+        except Exception: pass
+        return "?"
     try:
         import locale
         loc = locale.getlocale()[0] or ""
