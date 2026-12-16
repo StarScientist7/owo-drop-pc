@@ -130,7 +130,7 @@ def main():
         win.dom.document.events.dragover += DOMEventHandler(lambda e: None, True, True)
         win.dom.document.events.drop += DOMEventHandler(on_drop, True, True)
 
-    icon = os.path.join(HERE, "ui", "icon.png")
+    icon = os.path.join(HERE, "ui", "icon.ico" if sys.platform.startswith("win") else "icon.png")   # Windows only takes .ico
     webview.start(ready, private_mode=True, icon=icon if os.path.exists(icon) else None)
 
 
