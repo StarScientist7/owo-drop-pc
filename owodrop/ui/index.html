@@ -30,6 +30,7 @@ h1 small { font-size: 15px; font-weight: 500; color: var(--rust); margin-left: 4
 .phone b { display: block; font-size: 19px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .phone span { font-size: 13px; color: var(--ink2); }
 .phone .job { margin-top: 8px; color: var(--rust); font-weight: 500; font-size: 13px; }
+.sharehint { font-size: 12px; opacity: .75; margin-top: 4px; word-break: normal; overflow-wrap: normal; }
 .night .phone .job { color: #ffd2b3; text-shadow: 0 1px 2px #0008; }   /* readable on the night glow */
 .phone svg { width: 34px; height: 34px; }
 /* phone tiles: plain cards like DROP's phone widgets, with a colour glow rising from the bottom edge (each phone its own) */
@@ -205,6 +206,7 @@ button.go { background: var(--navy); color: var(--sky2); }
 <div id="panel" role="dialog" aria-label="Settings">
   <h3>Settings</h3>
   <div class="item"><div class="k">SKY</div><div class="seg" id="sky-pick" role="radiogroup" aria-label="Sky"><button data-v="auto" title="Follow this computer's light or dark setting">System</button><button data-v="day" title="Always day flight">Day</button><button data-v="night" title="Always night flight">Night</button></div></div>
+  <div class="item"><div class="k">SHARE ANONYMOUS COUNTS</div><div class="seg" id="share-pick" role="radiogroup" aria-label="Share anonymous counts"><button data-v="1">On</button><button data-v="0">Off</button></div><div class="v sharehint">Helps STAR see which apps people use. No names, no files, no messages.</div></div>
   <div class="item"><div class="k">FILES LAND IN</div><div class="v" id="where">Downloads › OWO DROP</div><button id="folder" onclick="pywebview.api.open_folder()">Open folder</button> <button id="folderPick" onclick="pickFolder()">Change…</button> <button id="folderBack" onclick="folderBack()" style="display:none">Reset</button></div>
   <div class="item"><div class="k">INVITE FRIENDS</div>
     <div class="shelf"><img id="kPin" src="keepsake_pin.svg" alt="Silver Pin" title="Silver Pin: 5 friends"><img id="kCrown" src="keepsake_crown.svg" alt="Gold Crown" title="Gold Crown: 20 friends"><span class="ladder" id="ladder">Getting your code…</span></div>
@@ -304,6 +306,12 @@ function applySky() {
 darkQ.addEventListener('change', applySky); applySky();
 document.querySelectorAll('#sky-pick button').forEach(b => b.onclick = () => { skyPick = b.dataset.v; applySky(); pywebview.api.set_sky(skyPick); });
 addEventListener('pywebviewready', async () => { try { skyPick = await pywebview.api.sky(); applySky(); } catch (e) {} });
+// Share anonymous counts: on/off (⚙)
+let shareOn = true;
+function drawSharePick() { document.querySelectorAll('#share-pick button').forEach(b => { const on = (b.dataset.v === '1') === shareOn; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.setAttribute('role', 'radio'); }); }
+document.querySelectorAll('#share-pick button').forEach(b => b.onclick = () => { shareOn = b.dataset.v === '1'; drawSharePick(); pywebview.api.set_sharing(shareOn); });
+addEventListener('pywebviewready', async () => { try { shareOn = await pywebview.api.sharing(); } catch (e) {} drawSharePick(); });
+drawSharePick();
 // settings panel: the gear opens it; a click outside or Esc closes it
 function panel(on) { $('#panel').classList.toggle('on', on); $('#gear').classList.toggle('on', on); $('#gear').setAttribute('aria-expanded', on); }
 $('#gear').onclick = e => { e.stopPropagation(); panel(!$('#panel').classList.contains('on')); };
@@ -413,12 +421,12 @@ addEventListener('pywebviewready', async () => { try { if (await pywebview.api.c
 // ------------------------------------------------------------ What's new (once after an update)
 // STAR's rule: at most 5 items, at most 2 jokes (the share line + one more); data jokes only where data costs money.
 // Update FOR and ITEMS with every release.
-const WHATS = { for: '1.0', items: () => [
-  ['Notes and links', 'Click ✎ Send a note on any card and it pops straight onto that screen, ready to copy. ' + (window.owoCostly ? 'Cheaper than an SMS bundle, and OWO delivers it personally.' : 'Faster than emailing yourself, and OWO delivers it personally.')],
-  ['Send to several at once', 'Tick ◯ on a few cards, then drop once: everyone gets the files together.'],
-  ['Trust a phone', 'Tick Trust when you catch from a phone, and next time its files land without asking. Undo any time in ⚙.'],
-  ['Computers see computers', 'Other computers with OWO DROP for PC now show up too, with a little laptop icon.'],
-  ['Invite friends, earn a crown', 'Friends who type your code earn you the Silver Pin and the Gold Crown. OWO has already practised his bow. ⚙ › Copy invite.'],
+const WHATS = { for: '1.1', items: () => [
+  ['Now on Windows', 'OWO DROP for PC runs on Windows 10 and 11 too. Your Windows friends just ran out of excuses.'],
+  ['Drop to any device', 'Click 🌐 Drop to any device: any phone, iPhone or laptop on this Wi-Fi opens a link or scans the QR and saves your files. No app needed on their side.'],
+  ['Pick your folder', 'Choose where caught files land: ⚙ › Files land in › Change…'],
+  ['Your counts, your call', 'New in ⚙: turn the anonymous daily counts off any time. No names, files or messages were ever in them.'],
+  ['Tidier window', 'Slim scrollbars on the window edge, and easier-to-read card messages at night.'],
 ].slice(0, 5) };
 async function newsTick() {
   let v = null; try { v = await pywebview.api.whatsnew_due(); } catch (e) { return; }

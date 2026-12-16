@@ -14,6 +14,20 @@ DB = "https://owo-stats-default-rtdb.europe-west1.firebasedatabase.app"
 KEY = "AIzaSyCLVbj9ldx5mRm_Bxtjl1fmqnthWth8ZNc"   # public web key of the owo-stats project (every OWO app ships it)
 APP = os.environ.get("OWO_LOVE_APP", "owo-droppc")
 OFF = os.environ.get("OWO_LOVE_OFF") == "1" or os.environ.get("GITHUB_ACTIONS") == "true"   # GitHub's build machines are tests, not people
+
+def sharing():
+    """the "Share anonymous counts" switch in ⚙ (on unless turned off). Off = no counts, no live dot, no crash notes, no invite codes;
+    notes the person writes to STAR, and replies, still go."""
+    return settings().get("share", True) is not False
+
+def set_sharing(on):
+    save_setting("share", bool(on))
+    if not on and not OFF:
+        def go():
+            try:
+                if _auth(): _http("DELETE", _node(f"live/{settings().get('love_uid')}"))
+            except Exception: pass
+        threading.Thread(target=go, daemon=True).start()
 BEAT = 3          # seconds between live beats while the window is in front
 KEEP_DAYS = 14
 lock = threading.Lock()
@@ -92,6 +106,7 @@ def _installed():
 
 
 def _bump(field, n=1):
+    if not sharing(): return
     with lock:
         d = settings().get("love_days", {}); t = _day()
         row = d.setdefault(t, {}); row[field] = row.get(field, 0) + n
@@ -100,6 +115,7 @@ def _bump(field, n=1):
 
 
 def _send_days():
+    if not sharing(): return
     with lock: d = dict(settings().get("love_days", {}))
     uid = settings().get("love_uid")
     for day, r in sorted(d.items(), reverse=True):
@@ -126,7 +142,7 @@ def opened():
     """the app was opened: count it, say hello once ever, send the day"""
     _bump("o")
     def job():
-        if not settings().get("love_joined"):
+        if sharing() and not settings().get("love_joined"):
             if _http("PUT", _node(f"users/{settings().get('love_uid')}"), NOW)[0] in (200, 401, 403): save_setting("love_joined", True)
         _send_days(); _invites(); _send_crashes()
     _run(job)
@@ -143,7 +159,7 @@ def beat():
         global _busy
         try:
             if _auth():
-                _http("PUT", _node(f"live/{settings().get('love_uid')}"), NOW)
+                if sharing(): _http("PUT", _node(f"live/{settings().get('love_uid')}"), NOW)
                 if time.time() - _last_send[0] > 60: _last_send[0] = time.time(); _send_days(); _invites(); _send_crashes()
         except Exception: pass
         finally: _busy = False
@@ -198,6 +214,7 @@ def _say_dev(me):
 
 def _invites():
     """claim a code once, then refresh the friends count (at most every 10 minutes)"""
+    if not sharing(): return
     if time.time() - _invite_check[0] < 600: return
     _invite_check[0] = time.time()
     uid, tok = settings().get("love_uid"), _tok["id"]
@@ -380,6 +397,7 @@ def crashed_last_time():
 
 
 def _send_crashes():
+    if not sharing(): return
     while True:
         n = settings().get("love_crashes", [])
         it = next((x for x in n if not x.get("sent")), None)
