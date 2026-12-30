@@ -2,6 +2,7 @@
 (only after you say yes) and sends files to them (their person says yes too). Nothing here can be read from the Wi-Fi."""
 import hashlib, hmac, http.client, ipaddress, json, os, platform, re, secrets, socket, subprocess, sys, threading, time, uuid
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from history import History
 
 UDP, PORT = 48080, 48081
 VERSION = "1.1.1"
@@ -81,7 +82,7 @@ def unique(folder, name):
 class Core:
     def __init__(self):
         self.name, self.folder = device_name(), downloads()
-        self.peers, self.offers, self.xfers, self.jobs = {}, {}, [], {}
+        self.peers, self.offers, self.xfers, self.jobs, self.lanes = {}, {}, [], {}, {}
         self.lock = threading.Lock()
         self.ip, self.sock, self.http = "", None, None
         self.on_show = lambda: None       # the window sets this
@@ -93,9 +94,15 @@ class Core:
         self.trusted = conf.get("trusted") or {}   # phone id -> {name, key, since}
         self.nonces = {}                  # signatures already used (no replays)
         self.auto = None                  # the last offer caught without asking, for the screen's note
+        self.history = History(os.path.join(os.path.dirname(CONF), "history.json"))
+        self.held = []                    # files in hand, waiting for someone on the radar to be picked
+        self.wins = 0                     # whole drops (or notes) that landed: OWO's victory roll
+        self.online = True                # on some network right now; without one the radar is blind
         self.share = None                 # "Drop to any device": {key, files, t}; only a browser with the key's link gets in
 
     def changed(self): self.ver += 1
+
+    def won(self): self.wins += 1; self.changed()
 
     # ------------------------------------------------------------ hellos on the Wi-Fi
     def start(self):
@@ -108,7 +115,9 @@ class Core:
     def _me(self): return json.dumps({"owo": "drop", "v": 1, "kind": "pc", "id": self.id, "name": self.name, "port": PORT, "caps": ["text"]}).encode()
 
     def _hello(self, to=None):
-        self.ip = my_ip() or self.ip
+        ip = my_ip()
+        if bool(ip) != self.online: self.online = bool(ip); self.changed()
+        self.ip = ip or self.ip
         targets = [to] if to else ["255.255.255.255"] + ([self.ip.rsplit(".", 1)[0] + ".255"] if self.ip else [])
         for t in targets:
             try: self.sock.sendto(self._me(), (t, UDP))
@@ -121,7 +130,9 @@ class Core:
             with self.lock:
                 gone = [ip for ip, p in self.peers.items() if now - p["seen"] > 12]
                 for ip in gone: del self.peers[ip]
-            if gone: self.changed()
+                old = [ip for ip, j in self.jobs.items() if j["end"] and now - j["at"] > (600 if j["left"] else 60)]     # said and done: clear the line
+                for ip in old: del self.jobs[ip]
+            if gone or old: self.changed()
             time.sleep(3)
 
     def _listen(self):
@@ -242,7 +253,10 @@ class Core:
                             self.wfile.write(b); left -= len(b)
                             if x: x["done"] = n - left; core.changed()
                     if x: x["state"] = "ok" if left == 0 else "fail"; core.changed()
-                    if x and left == 0 and core.on_drop: core.on_drop()
+                    if x and left == 0 and end == size - 1: core.history.add(f["path"], f["name"], size, x["peer"], True)     # the last piece went: the whole file is theirs
+                    if x and left == 0:
+                        core.won()
+                        if core.on_drop: core.on_drop()
                 except OSError:
                     if x: x["state"] = "fail"; core.changed()
                 return True
@@ -263,7 +277,9 @@ class Core:
                             nm, i = f["name"], 1
                             while nm in names: i += 1; b, e = os.path.splitext(f["name"]); nm = f"{b} ({i}){e}"
                             names.add(nm); z.write(f["path"], nm)
-                    x["state"] = "ok"; x["done"] = total; core.changed()
+                    x["state"] = "ok"; x["done"] = total
+                    for f in files: core.history.add(f["path"], f["name"], f["size"], x["peer"], True)
+                    core.won()
                     if core.on_drop: core.on_drop()
                 except OSError: x["state"] = "fail"; core.changed()
                 return True
@@ -321,9 +337,11 @@ class Core:
                             out.write(b); got += len(b); x["done"] = got; core.changed()
                 except OSError: pass
                 if got == n:
-                    os.replace(path + ".part", path); x.update(state="ok", path=path); core.changed()
+                    os.replace(path + ".part", path); x.update(state="ok", path=path); core.history.add(path, os.path.basename(path), n, o["from"], False); core.changed()
                     o["got"] = o.get("got", 0) + 1
-                    if o["got"] == len(o["files"]) and core.on_drop: core.on_drop()   # the whole drop landed here
+                    if o["got"] == len(o["files"]):     # the whole drop landed here
+                        core.won()
+                        if core.on_drop: core.on_drop()
                     return self._send(200, {"ok": True})
                 try: os.remove(path + ".part")
                 except OSError: pass
@@ -350,7 +368,7 @@ class Core:
     def _note(self, o):
         """a note landed: it goes in the list with Copy (and Open, for a link)"""
         x = self._xfer("Note", len(o["text"].encode()), o["from"], True)
-        x.update(state="ok", done=x["size"], note=o["text"])
+        x.update(state="ok", done=x["size"], note=o["text"]); self.won()
 
     # ------------------------------------------------------------ trusted phones
     def signed(self, pid, j):
@@ -374,42 +392,88 @@ class Core:
         if self.trusted.pop(pid, None) is not None: save_setting("trusted", self.trusted); self.changed()
 
     # ------------------------------------------------------------ sending to a phone
+    def hold(self, paths):
+        """files in hand: the radar asks who gets them. Returns how many are really there"""
+        self.held = [p for p in paths if p and os.path.isfile(p)]
+        self.changed(); return len(self.held)
+
+    def held_view(self):
+        if not self.held: return None
+        size = 0
+        for p in self.held:
+            try: size += os.path.getsize(p)
+            except OSError: pass
+        return {"n": len(self.held), "size": size}
+
     def send(self, ip, paths):
         p = self.peers.get(ip)
         paths = [q for q in paths if q and os.path.isfile(q)]
-        if not p or not paths: return
-        threading.Thread(target=self._send_job, args=(p, paths), daemon=True).start()
+        if not p or not paths: return False
+        self._start(p, self._send_job, paths); return True
+
+    def _start(self, p, job, what):
+        """one line per device: a second drop to the same device waits its turn behind the first"""
+        lock = self.lanes.setdefault(p["ip"], threading.Lock())
+        def go():
+            with lock: job(p, what)
+        threading.Thread(target=go, daemon=True).start()
 
     def send_text(self, ip, text):
         """a note to a phone. Phones that know notes show it with Copy; older ones get it as a little .txt file"""
         p = self.peers.get(ip); text = str(text or "").strip()[:100_000]
         if not p or not text: return
-        if "text" in p.get("caps", []): return threading.Thread(target=self._text_job, args=(p, text), daemon=True).start()
+        if "text" in p.get("caps", []): return self._start(p, self._text_job, text)
         import tempfile
         d = tempfile.mkdtemp(prefix="owo-note-"); f = os.path.join(d, clean(f"Note from {self.name} {time.strftime('%Y-%m-%d %H.%M')}.txt"))
         with open(f, "w", encoding="utf-8") as out: out.write(text + "\n")
-        def go():
-            try: self._send_job(p, [f])
+        def job(p, paths):
+            try: self._send_job(p, paths, note=True)
             finally:
                 try: os.remove(f); os.rmdir(d)
                 except OSError: pass
-        threading.Thread(target=go, daemon=True).start()
+        self._start(p, job, [f])
+
+    def _ask(self, p, offer):
+        """asks their person first. "yes", or a line saying why not"""
+        to = p["name"]; ip = p["ip"]
+        _, j = self._req(p, "POST", "/api/offer", json.dumps(offer).encode())
+        oid = j["id"]; self._job(ip, f"Waiting for {to} to {'click' if p.get('kind') == 'pc' else 'tap'} yes…"); t0 = time.time()
+        while True:
+            for _ in range(5):
+                time.sleep(0.2)
+                if self.jobs[ip]["stop"]: return oid, "Stopped."
+            _, s = self._req(p, "GET", f"/api/offer/{oid}")
+            if s.get("state") == "yes": return oid, "yes"
+            if s.get("state") == "no": return oid, f"{to} said no thanks."
+            if s.get("state") != "wait" or time.time() - t0 > 180: return oid, f"{to} didn't answer."
 
     def _text_job(self, p, text):
-        to = p["name"]
+        to, ip = p["name"], p["ip"]; self._job(ip, f"Asking {to}…", new=True)
         try:
-            _, j = self._req(p, "POST", "/api/offer", json.dumps({"from": self.name, "files": [], "text": text}).encode())
-            oid = j["id"]; self._job(p["ip"], f"Waiting for {to} to {'click' if p.get('kind') == 'pc' else 'tap'} yes…"); t0 = time.time()
-            while True:
-                time.sleep(1)
-                _, s = self._req(p, "GET", f"/api/offer/{oid}")
-                if s.get("state") == "yes": x = self._xfer("Note", len(text.encode()), to, False); x.update(state="ok", done=x["size"], note=text); return self._job(p["ip"], f"Note delivered to {to}.")
-                if s.get("state") == "no": return self._job(p["ip"], f"{to} said no thanks.")
-                if s.get("state") != "wait" or time.time() - t0 > 180: return self._job(p["ip"], f"{to} didn't answer.")
+            _, a = self._ask(p, {"from": self.name, "files": [], "text": text})
+            if a != "yes": return self._job(ip, a, end=True)
+            x = self._xfer("Note", len(text.encode()), to, False); x.update(state="ok", done=x["size"], note=text); self.won()
+            self._job(ip, f"Note delivered to {to}.", end=True)
         except Exception:
-            self._job(p["ip"], f"That didn't go through. Is OWO DROP still open on {to}?")
+            self._job(ip, f"That didn't go through. Is OWO DROP still open on {to}?", end=True)
 
-    def _job(self, ip, text): self.jobs[ip] = text; self.changed()
+    def _job(self, ip, text, end=False, left=(), new=False):
+        """how a drop to this device is going. end = nothing more will happen; left = files that didn't make it, kept for Try again"""
+        with self.lock:
+            stop = False if new else self.jobs.get(ip, {}).get("stop", False)
+            self.jobs[ip] = {"text": text, "end": end, "at": time.time(), "left": list(left), "stop": stop}
+        self.changed()
+
+    def stop_send(self, ip):
+        with self.lock:
+            j = self.jobs.get(ip)
+            if j and not j["end"]: j["stop"] = True
+        self.changed()
+
+    def again(self, ip):
+        """Try again: what didn't make it goes back in hand"""
+        with self.lock: j = self.jobs.pop(ip, None) if self.jobs.get(ip, {}).get("end") else None
+        return self.hold(j["left"]) if j else 0
 
     def _req(self, p, method, path, body=None, timeout=10):
         c = http.client.HTTPConnection(p["ip"], p["port"], timeout=timeout)
@@ -417,41 +481,43 @@ class Core:
         r = c.getresponse(); data = r.read(); c.close()
         return r.status, (json.loads(data) if data else {})
 
-    def _send_job(self, p, paths):
-        to = p["name"]
+    def _send_job(self, p, paths, note=False):
+        to, ip = p["name"], p["ip"]; left = [] if note else list(paths); self._job(ip, f"Asking {to}…", new=True)
         try:
             files = [{"name": os.path.basename(q), "size": os.path.getsize(q)} for q in paths]
-            _, j = self._req(p, "POST", "/api/offer", json.dumps({"from": self.name, "files": files}).encode())
-            oid = j["id"]
-            self._job(p["ip"], f"Waiting for {to} to {'click' if p.get('kind') == 'pc' else 'tap'} yes…")
-            t0 = time.time()
-            while True:
-                time.sleep(1)
-                _, s = self._req(p, "GET", f"/api/offer/{oid}")
-                if s.get("state") == "yes": break
-                if s.get("state") == "no": return self._job(p["ip"], f"{to} said no thanks.")
-                if s.get("state") != "wait" or time.time() - t0 > 180: return self._job(p["ip"], f"{to} didn't answer.")
-            self._job(p["ip"], f"Dropping to {to}…")
-            ok = 0
+            oid, a = self._ask(p, {"from": self.name, "files": files})
+            if a != "yes": return self._job(ip, a, end=True, left=left)
+            self._job(ip, f"Dropping to {to}…")
+            job = self.jobs[ip]; ok = 0
             for i, q in enumerate(paths):
-                size = os.path.getsize(q); x = self._xfer(os.path.basename(q), size, to, False)
+                if job["stop"]: break
+                try: size = os.path.getsize(q)
+                except OSError: continue                 # deleted or moved meanwhile: the others still go
+                x = self._xfer(os.path.basename(q), size, to, False); c = None
                 try:
                     c = http.client.HTTPConnection(p["ip"], p["port"], timeout=30)
                     c.putrequest("PUT", f"/up/{oid}/{i}"); c.putheader("Content-Length", str(size)); c.putheader("User-Agent", f"OWO-DROP-PC/{VERSION} {self.name}"); c.endheaders()
                     with open(q, "rb") as f:
-                        while True:
+                        while not job["stop"]:
                             b = f.read(256 * 1024)
                             if not b: break
                             c.send(b); x["done"] += len(b); self.changed()
-                    r = c.getresponse(); r.read(); c.close()
+                    if job["stop"] and x["done"] < size: raise OSError("stopped")
+                    r = c.getresponse(); r.read()
                     x["state"] = "ok" if r.status == 200 else "fail"
-                except OSError: x["state"] = "fail"
-                ok += x["state"] == "ok"; self.changed()
+                except (OSError, http.client.HTTPException): x["state"] = "fail"
+                finally:
+                    if c: c.close()
+                if x["state"] == "ok":
+                    ok += 1
+                    if not note: left.remove(q); self.history.add(q, os.path.basename(q), size, to, True)
+                self.changed()
             n = len(paths)
             if ok and self.on_drop: self.on_drop()
-            self._job(p["ip"], f"Landed! {n} {'file' if n == 1 else 'files'} dropped to {to}." if ok == n else f"{ok} of {n} landed. Try the rest again.")
+            if ok == n: self.won(); return self._job(ip, f"Landed! {n} {'file' if n == 1 else 'files'} dropped to {to}.", end=True)
+            self._job(ip, ("Stopped. " if job["stop"] else "") + f"{ok} of {n} landed on {to}.", end=True, left=left)
         except Exception:
-            self._job(p["ip"], f"That didn't go through. Is OWO DROP still open on {to}?")
+            self._job(ip, f"That didn't go through. Is OWO DROP still open on {to}?", end=True, left=left)
 
     # ------------------------------------------------------------ for the screen
     def state(self):
@@ -463,6 +529,7 @@ class Core:
         peers = [dict(p, trusted=p.get("id") in self.trusted) for p in peers]
         trusted = sorted(({"id": k, "name": v["name"]} for k, v in self.trusted.items()), key=lambda t: t["name"].lower())
         offer = {k: v for k, v in waiting[0].items() if k != "trust"} if waiting else None
-        return {"ver": self.ver, "version": VERSION, "name": self.name, "folder": self.folder, "ip": self.ip, "peers": peers, "jobs": dict(self.jobs),
+        return {"ver": self.ver, "version": VERSION, "name": self.name, "folder": self.folder, "ip": self.ip, "peers": peers, "online": self.online, "held": self.held_view(), "wins": self.wins, "hist": {"v": self.history.v, "line": self.history.line()},
+                "jobs": {ip: {"text": j["text"], "end": j["end"], "stop": j["stop"], "left": len(j["left"])} for ip, j in list(self.jobs.items())},
                 "offer": offer, "xfers": xfers, "moving": any(x["state"] == "go" for x in xfers), "trusted": trusted, "auto": self.auto,
                 "share": self.share_view()}

@@ -3,7 +3,7 @@ import os, subprocess, sys
 import webview
 from webview.dom import DOMEventHandler
 from core import Core, settings, save_setting
-import love, updater
+import love, thumbs, updater
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 class Api:
@@ -57,8 +57,37 @@ class Api:
         paths = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True)
         if paths:
             for ip in ([ips] if isinstance(ips, str) else ips): self._core.send(ip, list(paths))
+    # ---- the radar: files in hand, and drops that didn't make it
+    def send_held(self, ips):
+        """files in hand go to whoever was clicked"""
+        paths, went = list(self._core.held), False
+        for ip in ([ips] if isinstance(ips, str) else ips): went = self._core.send(ip, paths) or went
+        if went: self._core.hold([])
+        return went
+    def drop_held(self): self._core.hold([])
+    def stop_send(self, ip): self._core.stop_send(ip)
+    def again(self, ip): return self._core.again(ip)
+    # ---- History
+    def history(self): return self._core.history.view()
+    def history_look(self, ids):
+        """for the lines on screen: is the file still there, and a small picture of it"""
+        out = {}
+        for i in list(ids)[:60]:
+            h = self._core.history.get(i)
+            if h: ok = os.path.isfile(h["p"]); out[i] = [ok, thumbs.thumb(h["p"]) if ok else None]
+        return out
+    def history_open(self, iid):
+        h = self._core.history.get(iid)
+        if not h or not os.path.isfile(h["p"]): return False
+        self._open(h["p"]); return True
+    def history_drop(self, ids):
+        """ticked in History: they go in hand, and the radar asks who gets them. The same file twice is one file"""
+        got = [self._core.history.get(i) for i in ids]
+        return self._core.hold(list(dict.fromkeys(h["p"] for h in got if h)))
+    def history_clear(self): self._core.history.clear(); self._core.changed()
     def share_pick(self):
         """Drop to any device: pick files, get a link + QR any browser on this Wi-Fi can open (no app needed)"""
+        if self._core.held: v = self._core.share_start(list(self._core.held)); self._core.hold([]); return v      # files already in hand
         paths = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True)
         return self._core.share_start(list(paths)) if paths else None
     def share_stop(self): self._core.share_stop()
@@ -120,6 +149,16 @@ def main():
         while True: time.sleep(3600); updater.check()
     import threading; threading.Thread(target=every_hour, daemon=True).start()
 
+    let_go = []       # "x,y" of the mouse in the page when it let go. On Linux a drop is reported where the drag was last seen, which can be the device before
+    def watch_mouse():
+        if not sys.platform.startswith("linux"): return
+        from gi.repository import Gdk, GLib
+        from webview.platforms.gtk import BrowserView
+        def note(w, *_):                 # GTK says "drag-leave" right before every drop
+            try: let_go[:] = ["%d,%d" % tuple(w.get_window().get_device_position(Gdk.Display.get_default().get_default_seat().get_pointer())[1:3])]
+            except Exception: let_go.clear()
+        GLib.idle_add(lambda: BrowserView.instances[win.uid].webview.connect("drag-leave", note) and False)
+
     def on_drop(e):   # files dragged onto a phone card: the page says which card, the window gives the real paths
         files = [f.get("pywebviewFullPath") for f in (e.get("dataTransfer", {}).get("files") or [])]
         if not any(files):   # Linux file managers often send only file:// links: use the paths GTK caught
@@ -131,15 +170,23 @@ def main():
         try:
             from webview.dom import _dnd_state; _dnd_state["paths"].clear()
         except Exception: pass
+        try: api._to = win.evaluate_js("dropTo(%s)" % "".join(let_go)) or []     # beside everyone: nobody, so they are kept in hand
+        except Exception: api._to = []
         to = api._to or ([core.state()["peers"][0]["ip"]] if len(core.state()["peers"]) == 1 else [])
-        for ip in to: core.send(ip, [f for f in files if f])
+        api._to = None                    # used once: the next drop says again where it goes
+        files = [f for f in files if f]
+        for ip in to: core.send(ip, files)
+        if files and not to: core.hold(files)       # dropped beside everyone: keep them in hand and ask who gets them
 
     def ready():
         win.dom.document.events.dragover += DOMEventHandler(lambda e: None, True, True)
         win.dom.document.events.drop += DOMEventHandler(on_drop, True, True)
+        try: watch_mouse()
+        except Exception as e: print("mouse check off:", e)      # drops still work, aimed by the page alone
 
     icon = os.path.join(HERE, "ui", "icon.ico" if sys.platform.startswith("win") else "icon.png")   # Windows only takes .ico
     webview.start(ready, private_mode=True, icon=icon if os.path.exists(icon) else None)
+    core.history.close()
 
 
 if __name__ == "__main__":

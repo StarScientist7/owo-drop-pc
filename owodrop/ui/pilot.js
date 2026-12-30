@@ -29,15 +29,15 @@
   function resize() { const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; g.setTransform(d, 0, 0, d, 0, 0); }
   addEventListener('resize', resize); resize();
 
-  // where he flies, and the two things he can land on: [first phone card, second phone card] (one card: its two halves)
+  // where he flies, and the two things he can land on: [first device on the radar (or this computer), the "any device" card]
   const R = (l, t, r, b) => ({ l, t, r, b, get w() { return this.r - this.l; }, get h() { return this.b - this.t; }, get cx() { return (this.l + this.r) / 2; }, get cy() { return (this.t + this.b) / 2; } });
-  // the sky above the phone cards, like the sky box on the phone's Home screen
+  // the sky above the radar, like the sky box on the phone's Home screen
   const stage = () => { const ph = document.getElementById('phones'); const b = ph ? ph.getBoundingClientRect().top - 6 : H * 0.4; return R(10, 10, W - 10, Math.max(160, b)); };
   const rectOf = el => { if (!el) return null; const b = el.getBoundingClientRect(); return b.width > 20 ? R(b.left, b.top, b.right, b.bottom) : null; };
   function pads() {
-    const cards = document.querySelectorAll('.phone, .empty'); const a = rectOf(cards[0]); if (!a) return [];
-    const b = rectOf(cards[1]); if (b) return [a, b];
-    return [R(a.l, a.t, a.l + a.w * 0.45, a.b), R(a.l + a.w * 0.35, a.t, a.r, a.b)];   // one card: crate on its left, refuel on its right
+    const a = rectOf(document.querySelector('.blip .disc') || document.getElementById('mid')); if (!a) return [];
+    const b = rectOf(document.getElementById('anyBtn')) || rectOf(document.getElementById('shareStrip'));
+    return b ? [a, b] : [a];
   }
 
   // ---- the plane ----
@@ -62,14 +62,14 @@
   }
   function say(s) { if (s) { speech = s; speechT = 0; } }
 
-  // files: carry a crate while they move, victory roll when one lands
+  // files: carry a crate while they move, victory roll when a whole drop has landed (never for half of one)
   let okSeen = -1, watchIn = 0;
   function watchFiles(dt) {
     watchIn -= dt; if (watchIn > 0) return; watchIn = 0.4;
     const s = window.owoState && window.owoState();
     if (!s) return;
     carrying = !!s.moving;
-    const ok = (s.xfers || []).filter(q => q.state === 'ok').length;
+    const ok = s.wins;
     if (okSeen >= 0 && ok > okSeen) victory();
     okSeen = ok;
   }
@@ -249,7 +249,7 @@
     mode = 'loop'; modeT = 0; loopLeft = 2 * PI; lockFace = true;
   }
   function startDrop() {
-    // he flies over the first phone card (or the middle) and lets a crate go
+    // he flies over the first device (or the middle) and lets a crate go
     const pad = pads()[0];
     const dropX = pad ? pad.cx : stage().cx;
     tx = dropX; ty = stage().t + stage().h * 0.35;

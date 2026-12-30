@@ -22,7 +22,10 @@ jobs:
           Start-Sleep 1
           Start-Sleep 20; "alive: " + !$p.HasExited; Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force; Get-Content out.txt, err.txt -Tail 60; if (!$p.HasExited) { Stop-Process $p -Force }
       - name: Libraries
-        run: python -m pip install --upgrade pip pywebview==6.2.1 pyinstaller qrcode==7.4.2
+        run: python -m pip install --upgrade pip pywebview==6.2.1 pyinstaller qrcode==7.4.2 pillow
+      - name: Engine checks with pretend phones
+        env: { PYTHONUTF8: "1" }
+        run: python tests/engine.py
       - name: Program folder (PyInstaller)
         run: >
           pyinstaller --noconfirm --windowed --name "OWO DROP" --icon windows/owo-drop-pc.ico
@@ -103,6 +106,16 @@ jobs:
           $log = Get-ChildItem "$env:LOCALAPPDATA\Packages\*OWODROP*\LocalCache\Local\owo-drop-pc\log.txt" -EA 0 | Select-Object -First 1
           if ($log) { "---- store app log ----"; Get-Content $log.FullName -Tail 30 }
           if (!(Get-Process "OWO DROP" -EA 0)) { throw "Store copy closed by itself" }
+      - name: Use the installed app - real mouse, keys and file drags
+        if: always()
+        timeout-minutes: 5
+        shell: pwsh
+        env: { PYTHONUTF8: "1" }
+        run: |
+          Get-Process "OWO DROP" -EA 0 | Stop-Process -Force; Start-Sleep 2
+          python -m pip install websocket-client
+          python tests/windows_ui.py "${env:ProgramFiles}\OWO DROP\OWO DROP.exe" dist
+          if ($LASTEXITCODE) { throw "a check failed" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -115,3 +128,4 @@ jobs:
             dist/owo-drop-pc-store-test.msix
             dist/owo-drop-pc-store-test.cer
             dist/screen-store.png
+            dist/win-*.png
