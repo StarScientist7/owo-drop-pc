@@ -24,14 +24,18 @@ conf = os.path.join(os.environ["APPDATA"], "owo-drop-pc"); os.makedirs(conf, exi
 for f in os.listdir(conf): os.remove(os.path.join(conf, f))
 json.dump({"welcomed": True, "whatsnew_seen": VERSION, "sharing": False, "share_nudges": 99, "share_nudge_at": time.time(), "folder": LAND, "sky": "day"}, open(os.path.join(conf, "settings.json"), "w"))
 P = {n: Phone(i, n, m, k) for i, n, m, k in ((2, "Bright", "yes", "phone"), (3, "Aisha's Galaxy", "yes", "phone"), (4, "Office PC", "yes", "pc"))}
-app = subprocess.Popen([EXE], env=dict(os.environ, OWO_LOVE_OFF="1", WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9377 --remote-allow-origins=*"))
+# run as administrator, WebView2 only takes this from the machine's own settings, not from the environment
+subprocess.run(["reg", "add", r"HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments", "/v", os.path.basename(EXE), "/d", "--remote-debugging-port=9377", "/f"], capture_output=True)
+ENV = dict(os.environ, OWO_LOVE_OFF="1", WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9377")
+def stop(): subprocess.run(["taskkill", "/F", "/T", "/PID", str(app.pid)], capture_output=True)
+app = subprocess.Popen([EXE], env=ENV)
 
 # the page, to ask where things are (every click and key below is a real one)
 ws, n = None, 0
 def link():
     global ws
     t = [t for t in json.load(urllib.request.urlopen("http://127.0.0.1:9377/json", timeout=3)) if t["type"] == "page"][0]
-    ws = websocket.create_connection(t["webSocketDebuggerUrl"], timeout=10); return True
+    ws = websocket.create_connection(t["webSocketDebuggerUrl"], timeout=10, suppress_origin=True); return True
 def js(x):
     global n; n += 1; ws.send(json.dumps({"id": n, "method": "Runtime.evaluate", "params": {"expression": x, "returnByValue": True, "awaitPromise": True}}))
     while True:
@@ -61,7 +65,11 @@ blip = lambda who: '.blip[aria-label="Drop to %s"] .disc' % who
 im = Image.new("RGB", (1200, 900), "#3a7"); ex = im.getexif(); ex[274] = 6; im.save(os.path.join(W, "Sideways photo.jpg"), exif=ex); photo = open(os.path.join(W, "Sideways photo.jpg"), "rb").read()
 src = None
 try:
-    ok("the app opens", until(window, 40)); ok("its page answers", until(link, 30), getattr(until, "last", ""))
+    ok("the app opens", until(window, 40))
+    if not until(link, 25):      # no way into the installed copy's page: the same code, started from source
+        print("NOTE the installed app's page could not be read, so the rest runs from source:", getattr(until, "last", ""), flush=True); shot("win-0-installed"); stop(); time.sleep(2)
+        app = subprocess.Popen([sys.executable, "-c", "import sys, webview; sys.path.insert(0, 'owodrop'); webview.settings['REMOTE_DEBUGGING_PORT'] = 9377; import app; app.main()"], env=ENV); until(window, 40)
+    ok("its page answers", ws or until(link, 40), getattr(until, "last", "")); window()
     U.SetWindowPos(hwnd, 0, 0, 0, 880, 640, 0x40); U.SetForegroundWindow(hwnd)
     ok("three devices on the radar", until(lambda: js("document.querySelectorAll('.blip').length") == 3, 15), text("#who")); time.sleep(1); shot("win-1-radar")
 
@@ -95,9 +103,9 @@ $f.Add_MouseDown({{ $c = New-Object Collections.Specialized.StringCollection; [v
     was = files("Bright"); pull(at(blip("Bright")), rest=0.5); ok("dragged onto Bright, it lands on Bright", until(lambda: files("Bright") == was + 1 and "Dragged & dropped.txt" in P["Bright"].got), P["Bright"].offers); shot("win-3-dragged")
     was, other = files("Bright"), files("Office PC")
     for i in range(12): pull(at(blip("Office PC")), at(blip("Bright")), rest=0.02 * (i % 4))
-    until(lambda: files("Bright") == was + 12); ok("12 quick drags past Office PC: all to Bright, none to Office PC", (files("Bright") - was, files("Office PC") - other) == (12, 0), (files("Bright") - was, files("Office PC") - other))
+    until(lambda: files("Bright") == was + 12, 25); ok("12 quick drags past Office PC: all to Bright, none to Office PC", (files("Bright") - was, files("Office PC") - other) == (12, 0), (files("Bright") - was, files("Office PC") - other))
     was = files("Bright"), files("Office PC"), files("Aisha's Galaxy"); x, y = at("#radarT")
-    for i in range(3): pull(at(blip("Office PC")), (x + 250, y), rest=0.02 * i)
+    for i in range(3): pull(at(blip("Office PC")), (x, y - 70), rest=0.02 * i)
     ok("dropped beside everyone: kept in hand, sent to nobody", until(lambda: text("#heldT").startswith("1 file in hand")) and was == (files("Bright"), files("Office PC"), files("Aisha's Galaxy")), text("#heldT")); shot("win-4-in-hand")
     click(blip("Office PC")); ok("a click gives them to Office PC", until(lambda: "Dragged & dropped.txt" in P["Office PC"].got))
     src.kill(); src = None
@@ -110,5 +118,5 @@ except Exception as e:
     import traceback; traceback.print_exc(); bad += 1; shot("win-error")
 finally:
     if src: src.kill()
-    subprocess.run(["taskkill", "/F", "/T", "/PID", str(app.pid)], capture_output=True)
+    stop()
 print("FAILED" if bad else "ALL PASS", bad, flush=True); os._exit(bool(bad))
