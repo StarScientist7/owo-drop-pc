@@ -8,13 +8,19 @@ The computer side of [OWO DROP](https://github.com/StarScientist7/owo-drop). Par
 
 ## What it does
 
-- **Devices show up by themselves.** Open OWO DROP on your phone (version 1.2 or newer), or OWO DROP for PC on another computer, on the same Wi-Fi. Each one appears as a card.
-- **Drop files.** Drag files onto a card, or click it to choose. They go straight across your Wi-Fi at full speed.
+- **Devices show up by themselves.** Open OWO DROP on your phone (version 1.2 or newer), or OWO DROP for PC on another computer, on the same Wi-Fi. Each one pops up on the radar around your computer.
+- **Drop files.** Drag files onto a device, or click it to choose. They go straight across your Wi-Fi at full speed. **Stop** any time, and **Try again** sends only what didn't land.
 - **Catch files.** When a phone sends to you, click **Catch them** and the files land in `Downloads/OWO DROP`.
-- **Notes and links.** Click **✎ Send a note** to pop text straight onto another screen, ready to copy.
-- **Send to several at once.** Tick ◯ on a few cards, then drop once.
+- **History.** Everything you caught and dropped, sorted by who, with search and little pictures. Tick files to drop them again.
+- **Drop to any device.** iPhones and other laptops can catch from a link or QR code in their browser, with no app needed.
+- **Notes and links.** Click **✎ Send a note instead** to pop text straight onto another screen, ready to copy.
+- **Send to several at once.** Tick ◯ on a few devices, then drop once.
 - **Trust a phone.** Tick **Trust** when you catch, and that phone's next drops land without asking. Undo any time in ⚙.
 - **Meet OWO.** A little pilot flies around the sky while you work. Grab him and fly him yourself.
+
+## Install (Windows 10 or 11)
+
+Get it from the **[Microsoft Store](https://apps.microsoft.com/detail/9p5vqg7bnbs0)**; the Store keeps it up to date. No Store on your computer? Download **[owo-drop-pc-setup.exe](https://github.com/StarScientist7/owo-drop-pc/releases/latest/download/owo-drop-pc-setup.exe)** and open it. If Windows says it doesn't know the app yet, click **More info → Run anyway**.
 
 ## Install (Linux)
 
@@ -26,8 +32,6 @@ The computer side of [OWO DROP](https://github.com/StarScientist7/owo-drop). Par
 3. Open **OWO DROP for PC** from your menu.
 
 Works on Ubuntu, Linux Mint, Debian and friends (anything with GTK and WebKit2GTK). Updates arrive inside the app: it tells you when a new version is ready.
-
-A Windows version is on the way.
 
 ### If your firewall asks
 OWO DROP for PC listens on your Wi-Fi on UDP port 48080 (to find devices) and TCP port 48081 (to receive files). If you use a firewall such as `ufw`, allow those two ports on your home network.
@@ -45,7 +49,7 @@ So the developer can see how many computers use OWO DROP for PC, the app sends a
 - friend invites, if you use them: your invite code and a one-way scrambled computer tag, so each computer counts once
 - messages you choose to write in ⚙ › *Tell OWO what you think*
 
-File names, file contents and notes are never sent. Only the developer can read these numbers. The app also checks GitHub for updates at most every 6 hours.
+File names, file contents, notes and your History list are never sent. History stays in your own settings folder on this computer; **Clear history** empties the list and leaves your files alone. Only the developer can read these numbers. You can switch the anonymous counts off in ⚙. The app also checks GitHub for updates at most every 6 hours (the Store version leaves updates to the Store).
 
 ## Support OWO ♥
 

@@ -631,8 +631,12 @@ addEventListener('pywebviewready', async () => { try { if (await pywebview.api.c
 // ------------------------------------------------------------ What's new (once after an update)
 // STAR's rule: at most 5 items, at most 2 jokes (the share line + one more); data jokes only where data costs money.
 // Update FOR and ITEMS with every release.
-const WHATS = { for: '1.1.1', items: () => [
-  ['Counts, explained', "Switching the anonymous counts off in ⚙ now shows you first what they're for. Saying no is still one click. OWO may sigh about it once in a while."],
+const WHATS = { for: '1.2', items: () => [
+  ['A radar for your devices', 'Phones and computers on your Wi-Fi pop up around yours. Click one, or drop files right on it.'],
+  ['History', 'Everything you caught and dropped, sorted by who. Tick files to drop them again. The list never leaves this computer.'],
+  ['Stop and Try again', "Changed your mind? Stop. Wi-Fi sneezed? Try again picks up only what didn't land."],
+  ['Files go where you let go', 'A quick drag past one device can no longer end up on it, and Enter in a note is just a new line.'],
+  ['Know someone who emails photos to themselves?', 'There is a cure: ⚙, then Copy invite.'],
 ].slice(0, 5) };
 async function newsTick() {
   let v = null; try { v = await pywebview.api.whatsnew_due(); } catch (e) { return; }

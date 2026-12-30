@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from history import History
 
 UDP, PORT = 48080, 48081
-VERSION = "1.1.1"
+VERSION = "1.2"
 
 
 CONF = os.path.join(os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "owo-drop-pc", "settings.json")

@@ -36,6 +36,14 @@ jobs:
           $v = python -c "import sys; sys.path.insert(0,'owodrop'); import core; print(core.VERSION)"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" windows\owo-drop-pc.iss
           Get-Item dist\owo-drop-pc-setup.exe | Format-List Name, Length
+      - name: The public version first, used a little, so the next step is a real update
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/StarScientist7/owo-drop-pc/releases/latest/download/owo-drop-pc-setup.exe -OutFile build\public.exe
+          (Start-Process build\public.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru).WaitForExit(); Start-Sleep 8
+          Get-Process "OWO DROP" -EA 0 | Stop-Process -Force
+          "public: " + (Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | ? DisplayName -like "OWO DROP*").DisplayVersion
+          python -c "import json,os; p=os.path.join(os.environ['APPDATA'],'owo-drop-pc','settings.json'); os.makedirs(os.path.dirname(p),exist_ok=True); s=json.load(open(p)) if os.path.exists(p) else {}; s.update(welcomed=True, sky='night', trusted={'abc':{'name':'Old friend','key':'k','since':1}}); json.dump(s,open(p,'w'))"
       - name: Install quietly, open, check it answers
         shell: pwsh
         run: |
@@ -48,6 +56,10 @@ jobs:
           $ok = $false
           foreach ($i in 1..30) { Start-Sleep 2; try { $r = Invoke-RestMethod http://127.0.0.1:48081/api/info -TimeoutSec 3; $r | ConvertTo-Json; $ok = $true; break } catch {} }
           if (!$ok) { throw "OWO DROP did not answer on port 48081" }
+          $v = python -c "import sys; sys.path.insert(0,'owodrop'); import core; print(core.VERSION)"
+          $got = @((Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | ? DisplayName -like "OWO DROP*").DisplayVersion); "now: $got"
+          if ($got.Count -ne 1 -or $got[0] -ne $v) { throw "the update did not replace the public version" }
+          python -c "import json,os; s=json.load(open(os.path.join(os.environ['APPDATA'],'owo-drop-pc','settings.json'))); assert s['sky']=='night' and s['trusted']['abc']['name']=='Old friend' and s['welcomed'], s; print('settings kept')"
           netsh advfirewall firewall show rule name="OWO DROP"
           Start-Sleep 6
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
