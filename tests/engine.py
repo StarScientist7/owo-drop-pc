@@ -21,7 +21,7 @@ A, N, Q, S, F = Phone(2, "Bright"), Phone(3, "Nope", "no"), Phone(4, "Quiet", "q
 ok("five devices heard", until(lambda: len(c.peers) == 5), list(c.peers))
 f = [mk("a.jpg", 700_000), mk("b.bin", 300_000), mk("Ünï & é.mp4" if WIN else "Ünï & <b>.mp4", 5)]; J = lambda ip: c.jobs.get(ip, {})
 c.send(A.ip, f); ok("sent, all landed", until(lambda: J(A.ip).get("text", "").startswith("Landed! 3 files")), J(A.ip))
-ok("OWO cheers once for a whole drop", c.wins == 1, c.wins); ok("checksums match", all(A.got.get(os.path.basename(p)) == sha(p) for p in f)); ok("history has 3 sent", [(i["n"], i["f"], i["o"]) for i in c.history.items][:1] == [("Ünï & <b>.mp4", "Bright", 1)] and len(c.history.items) == 3)
+ok("OWO cheers once for a whole drop", c.wins == 1, c.wins); ok("checksums match", all(A.got.get(os.path.basename(p)) == sha(p) for p in f)); ok("history has 3 sent", [(i["n"], i["f"], i["o"]) for i in c.history.items][:1] == [(os.path.basename(f[2]), "Bright", 1)] and len(c.history.items) == 3)
 c.send(N.ip, f); ok("no thanks", until(lambda: J(N.ip).get("end")) and "no thanks" in J(N.ip)["text"] and len(J(N.ip)["left"]) == 3, J(N.ip)); ok("nothing recorded for a no", len(c.history.items) == 3)
 ok("Try again puts 3 in hand", c.again(N.ip) == 3 and N.ip not in c.jobs and c.state()["held"]["n"] == 3); c.hold([])
 c.send(Q.ip, f); until(lambda: "Waiting" in J(Q.ip).get("text", "")); t = time.time(); c.stop_send(Q.ip); ok("Stop while waiting", until(lambda: J(Q.ip).get("end"), 3) and J(Q.ip)["text"] == "Stopped.", J(Q.ip)); print("   took %.1f s" % (time.time() - t))

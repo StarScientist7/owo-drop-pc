@@ -107,7 +107,7 @@ jobs:
           if ($log) { "---- store app log ----"; Get-Content $log.FullName -Tail 30 }
           if (!(Get-Process "OWO DROP" -EA 0)) { throw "Store copy closed by itself" }
       - name: Use the installed app - real mouse, keys and file drags
-        if: always()
+        if: ${{ !cancelled() && hashFiles('dist/owo-drop-pc-setup.exe') != '' }}
         timeout-minutes: 5
         shell: pwsh
         env: { PYTHONUTF8: "1" }
