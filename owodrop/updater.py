@@ -74,13 +74,19 @@ def _find():
     return {"version": tag.lstrip("vV"), "notes": _notes(tag), "url": url, "size": int(a.headers.get("Content-Length") or 0)}
 
 
+def _plain(t):
+    """the box shows plain words: GitHub's marks (## headings, **bold**, [links](...), - lists) go"""
+    t = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", re.sub(r"\*\*|`", "", re.sub(r"(?m)^#+ +", "", t)))
+    return re.sub(r"(?m)^[-*] ", "• ", t).strip()
+
+
 def _notes(tag):
     try:
         api = BASE.replace("https://github.com/", "https://api.github.com/repos/")
         with urllib.request.urlopen(urllib.request.Request(f"{api}/tags/{tag}", headers={"User-Agent": "OWO-app", "Accept": "application/vnd.github+json"}), timeout=5) as r:
             body = json.load(r).get("body") or ""
         paras = body.replace("\r", "").split("\n\n")
-        return "\n\n".join(p for p in paras if not ("below" in p.lower() and ("download" in p.lower() or "pick" in p.lower()))).strip()[:1500]
+        return _plain("\n\n".join(p for p in paras if not ("below" in p.lower() and ("download" in p.lower() or "pick" in p.lower()))))[:1500]
     except Exception: return ""
 
 

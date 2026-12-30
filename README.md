@@ -4,7 +4,7 @@
 
 The computer side of [OWO DROP](https://github.com/StarScientist7/owo-drop). Part of the **OWO** family, alongside [OWO Planner](https://github.com/StarScientist7/owo-planner), [OWO TIK](https://github.com/StarScientist7/owo-tik), [OWO Buzz](https://github.com/StarScientist7/owo-buzz), [OWO Volt](https://github.com/StarScientist7/owo-volt), [OWO Sentinel](https://github.com/StarScientist7/owo-sentinel), [OWO CONNECT](https://github.com/StarScientist7/owo-connect) and [OWO Match Centre](https://github.com/StarScientist7/DLS-match-centre).
 
-<p align="center"><img src="docs/screens/home.png" width="80%"></p>
+<p align="center"><img src="docs/screens/home.png" width="80%" alt="The radar: phones and computers around yours"></p>
 
 ## What it does
 
@@ -17,6 +17,8 @@ The computer side of [OWO DROP](https://github.com/StarScientist7/owo-drop). Par
 - **Send to several at once.** Tick ◯ on a few devices, then drop once.
 - **Trust a phone.** Tick **Trust** when you catch, and that phone's next drops land without asking. Undo any time in ⚙.
 - **Meet OWO.** A little pilot flies around the sky while you work. Grab him and fly him yourself.
+
+<p align="center"><img src="docs/screens/history.png" width="80%" alt="History: everything caught and dropped"></p>
 
 ## Install (Windows 10 or 11)
 
