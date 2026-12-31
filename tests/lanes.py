@@ -85,7 +85,7 @@ def offer(P, files, **k):
 def put(P, oid, i, b, a=None, size=0, k=None):
     k = k or http.client.HTTPConnection("127.0.0.1", 48081, timeout=9, source_address=(P.ip, 0)); 
     try: k.request("PUT", f"/up/{oid}/{i}", b, {"X-OWO-Keep": "1", **({"X-OWO-Piece": f"{a}/{size}"} if a is not None else {})}); r = k.getresponse(); r.read(); return r.status, k, r.will_close
-    except (BrokenPipeError, ConnectionResetError): return "refused", k, True      # it hangs up on what it doesn't want
+    except ConnectionError: return "refused", k, True      # it hangs up on what it doesn't want
 land = lambda: sorted(os.listdir(W + "/land")); body = open(big, "rb").read(); N = len(body); P = 8 << 20
 r, _ = offer(A, [("big.bin", N), ("a.txt", 5)]); oid = r["id"]; ok("this PC says it can", r["lanes"] == 3)
 th = [threading.Thread(target=put, args=(A, oid, 0, body[a:a + P], a, N)) for a in range(0, N, P)][::-1]; [x.start() for x in th]; [x.join() for x in th]
