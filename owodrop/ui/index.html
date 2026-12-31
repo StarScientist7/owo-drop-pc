@@ -691,8 +691,9 @@ addEventListener('pywebviewready', async () => { try { if (await pywebview.api.c
 // ------------------------------------------------------------ What's new (once after an update)
 // STAR's rule: at most 5 items, at most 2 jokes (the share line + one more); data jokes only where data costs money.
 // Update FOR and ITEMS with every release.
-const WHATS = { for: '1.2.1', items: () => [
-  ['A fast lane for big drops', "On Linux, this computer can hop onto the phone's own Wi-Fi while a big drop flies, then come back. Usually well ahead of the router. It asks first."],
+const WHATS = { for: '1.2.1', items: hop => [
+  hop ? ['A fast lane for big drops', "This computer can hop onto the phone's own Wi-Fi while a big drop flies, then come back. Usually well ahead of the router. It asks first."]
+    : ['Three at once', "Three files fly together now, so lots of little ones land sooner. Your phone needs OWO DROP 1.6.0 for it."],      // the fast lane is Linux only so far
   ['Add more mid-flight', "Forgot one? Pick it while the others fly. It joins the queue and nobody is asked twice."],
   ['A sky to fly in, a field to land on', "OWO flies the trip your files make, with the speed and time left. Caught files parachute onto a neat pile. Yes, you may watch. We do."],
   ['Your settings stay put', "Windows could wipe them now and then: your folder, your trusted phones. Not any more."],
@@ -702,7 +703,7 @@ async function newsTick() {
   let v = null; try { v = await pywebview.api.whatsnew_due(); } catch (e) { return; }
   if (!v || v !== WHATS.for) return;
   $('#newsT').textContent = `What's new in OWO DROP for PC ${v} ✈`;
-  $('#newsL').innerHTML = WHATS.items().map(([t, s]) => `<li><b>${esc(t)}</b><span>${esc(s)}</span></li>`).join('');
+  $('#newsL').innerHTML = WHATS.items((S || await pywebview.api.state()).canHop).map(([t, s]) => `<li><b>${esc(t)}</b><span>${esc(s)}</span></li>`).join('');
   $('#news').classList.add('on');
 }
 addEventListener('pywebviewready', () => setTimeout(newsTick, 1500));

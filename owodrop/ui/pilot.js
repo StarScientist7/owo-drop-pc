@@ -102,7 +102,7 @@
     if (moving) requestAnimationFrame(frame);
   }
   function place(st) {
-    x = st.l + st.w * 0.3; y = st.t + st.h * 0.45; a = 0; sp = 78 * u;
+    x = st.l + st.w * (moving ? 0.3 : 0.5); y = st.t + st.h * 0.45; a = 0; sp = 78 * u;
     const hr = new Date().getHours(); night = hr >= 19 || hr < 6;
     pickWaypoint(st);
   }
