@@ -10,6 +10,8 @@ The computer side of [OWO DROP](https://github.com/StarScientist7/owo-drop). Par
 
 - **Devices show up by themselves.** Open OWO DROP on your phone (version 1.2 or newer), or OWO DROP for PC on another computer, on the same Wi-Fi. Each one pops up on the radar around your computer.
 - **Drop files.** Drag files onto a device, or click it to choose. They go straight across your Wi-Fi at full speed. **Stop** any time, and **Try again** sends only what didn't land.
+- **Add more mid-flight.** Forgot one? Pick it while the others fly: it joins the queue and nobody is asked twice.
+- **A fast lane (Linux).** For a big drop your computer can hop onto the phone's own Wi-Fi, then come straight back to yours. It asks first, and ⚙ turns it off.
 - **Catch files.** When a phone sends to you, click **Catch them** and the files land in `Downloads/OWO DROP`.
 - **History.** Everything you caught and dropped, sorted by who, with search and little pictures. Tick files to drop them again.
 - **Drop to any device.** iPhones and other laptops can catch from a link or QR code in their browser, with no app needed.
