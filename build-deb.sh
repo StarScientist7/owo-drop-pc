@@ -36,6 +36,7 @@ Maintainer: StarScientist7 <https://github.com/StarScientist7>
 Section: net
 Priority: optional
 Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0, python3-qrcode
+Recommends: network-manager
 Homepage: https://starscientist7.github.io/owo/drop/
 Description: OWO DROP for PC: send files to phones on the same Wi-Fi
  Your phone shows up by itself when OWO DROP is open on it. Drag files onto it

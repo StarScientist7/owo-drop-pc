@@ -26,7 +26,7 @@
   };
 
   let W = 0, H = 0;
-  function resize() { const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; g.setTransform(d, 0, 0, d, 0, 0); }
+  function resize() { const d = devicePixelRatio || 1; W = document.documentElement.clientWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px'; g.setTransform(d, 0, 0, d, 0, 0); }
   addEventListener('resize', resize); resize();
 
   // where he flies, and the two things he can land on: [first device on the radar (or this computer), the "any device" card]
@@ -63,12 +63,28 @@
   function say(s) { if (s) { speech = s; speechT = 0; } }
 
   // files: carry a crate while they move, victory roll when a whole drop has landed (never for half of one)
-  let okSeen = -1, watchIn = 0;
+  let okSeen = -1, watchIn = 0, way = null, seen = 0; const photo = new Image();
+  const wayW = st => Math.min(st.w - 70 * u, W >= 1180 ? 860 * u : 560 * u), wayX = (st, f) => st.cx + (f - 0.5) * wayW(st), wayY = (st, f) => { const t0 = 74, hh = st.b - t0; return t0 + Math.max(16 * u, hh - 42 * u) - sin(f * PI) * Math.max(14 * u, hh * 0.5); };      // the title keeps its place, the names stay above the radar
+  function drawWay(st) {
+    for (let i = 1; i < 30; i++) { const f = i / 30; if (f < 0.07 || f > 0.93) continue; const on = f <= 0.07 + seen * 0.86;
+      g.globalAlpha = on ? 1 : 0.35; g.fillStyle = on ? ORANGE : dark() ? '#eef2ff' : NAVY; circle(wayX(st, f), wayY(st, f), (on ? 2.4 : 1.8) * u); g.fill(); }
+    g.globalAlpha = 1;
+    for (const end of [0, 1]) { const cx = wayX(st, end), cy = wayY(st, 0), pc = way.mine === end, hw = (pc ? 17 : 9) * u, hh = (pc ? 11 : 15) * u, full = end ? seen : 1 - seen;
+      g.fillStyle = NAVY; rr(cx - hw, cy - hh, cx + hw, cy + hh, 4 * u); g.fill(); g.fillStyle = WHITE; rr(cx - hw + 2 * u, cy - hh + 2 * u, cx + hw - 2 * u, cy + hh - 2 * u, 2.5 * u); g.fill();
+      if (full > 0.01) { const h = (2 * hh - 4 * u) * full; g.fillStyle = end ? ORANGE : SKY; rr(cx - hw + 2 * u, cy + hh - 2 * u - h, cx + hw - 2 * u, cy + hh - 2 * u, 2 * u); g.fill(); }
+      if (pc) { g.fillStyle = NAVY; rr(cx - hw - 4 * u, cy + hh, cx + hw + 4 * u, cy + hh + 3 * u, 1.5 * u); g.fill(); }
+      g.font = `600 ${12 * u}px Fredoka, sans-serif`; g.textAlign = 'center'; g.fillStyle = dark() ? '#eef2ff' : NAVY; let s = end ? way.to : way.from; if (s.length > 20) s = s.slice(0, 19) + '…';
+      const w = g.measureText(s).width / 2; g.fillText(s, clamp(cx, st.l + w, st.r - w), cy + 29 * u); }
+  }
   function watchFiles(dt) {
     watchIn -= dt; if (watchIn > 0) return; watchIn = 0.4;
     const s = window.owoState && window.owoState();
     if (!s) return;
     carrying = !!s.moving;
+    // the sky is the trip itself: from the sending end to the catching end, and he is as far as the files are
+    const go = carrying && s.xfers.find(q => q.state === 'go');
+    if (go) { const part = clamp(s.part || 0, 0, 1); if (!way || part < way.part - 0.3) seen = part; way = { part, stuck: s.left === 'Not moving…', from: go.in ? go.peer : 'This computer', to: go.in ? 'This computer' : go.peer, mine: go.in ? 1 : 0, src: window.owoPic && window.owoPic() }; if (way.src && photo.src !== way.src) photo.src = way.src; }
+    else way = null;
     const ok = s.wins;
     if (okSeen >= 0 && ok > okSeen) victory();
     okSeen = ok;
@@ -98,6 +114,8 @@
 
   function step(dt, st) {
     modeT += dt;
+    if (way) seen += (way.part - seen) * Math.min(1, dt * 1.6);
+    if (mode === 'cruise' && way && !dragging) { mode = 'route'; modeT = 0; roll = -1; } else if (mode === 'route' && !way) toCruise();
     if (dt > 0) {
       let w = a - prevA; while (w > PI) w -= 2 * PI; while (w < -PI) w += 2 * PI;
       const want = (mode === 'cruise' || mode === 'banner' || mode === 'path' || mode === 'drag') ? clamp(w / dt / 2.2, -1, 1) * face : 0;
@@ -111,6 +129,13 @@
     z += (zTo - z) * Math.min(1, dt * 1.2);
     spin += dt * ((mode === 'out' || mode === 'nap') ? 4 : 22 + 30 * clamp(sp / (78 * u), 0, 1.4));
     switch (mode) {
+      case 'route': {      // swaying a little where the files are; going round and round while nothing moves
+        const f = 0.07 + seen * 0.86, st2 = way.stuck, gx = wayX(st, f) + (st2 ? cos(t * 1.7) * 30 * u : sin(t * 0.8) * 7 * u), gy = wayY(st, f) - 12 * u + (st2 ? sin(t * 1.7) * 15 * u : sin(t * 1.3) * 4 * u);
+        const ox = x, oy = y, q = Math.min(1, dt * (st2 ? 4 : 2.2)); x += (gx - x) * q; y += (gy - y) * q;
+        if (dt > 0) { sp += (Math.max(hypot(x - ox, y - oy) / dt, 60 * u) - sp) * Math.min(1, dt * 3);
+          a = turnTo(a, st2 || hypot(gx - x, gy - y) > 14 * u ? atan2(y - oy, x - ox) : -cos(f * PI) * 0.22 + sin(t * 1.3) * 0.06, 3.2 * dt); face = cos(a) >= 0 ? 1 : -1; }
+        break;
+      }
       case 'cruise': case 'banner': {
         throttleIn -= dt;
         if (throttleIn <= 0) { throttleIn = 4 + Math.random() * 5; throttleTo = rnd([0.42, 0.42, 0.65, 0.65, 1]); }
@@ -185,7 +210,7 @@
     if (roll >= 0) { roll += dt / 0.9; if (roll >= 1) roll = -1; }
     if (!lockFace && mode !== 'land' && mode !== 'out' && mode !== 'nap') { const cx = cos(a); if (abs(cx) > 0.05) face = cx > 0 ? 1 : -1; }
     // trail
-    if (mode === 'cruise' || mode === 'banner' || mode === 'takeoff' || mode === 'loop') {
+    if (mode === 'cruise' || mode === 'banner' || mode === 'takeoff' || mode === 'loop' || mode === 'route') {
       puffEvery -= dt;
       if (puffEvery <= 0) {
         puffEvery = carrying ? 0.03 : sp < 45 * u ? 0.18 : 0.09;
@@ -324,6 +349,7 @@
   function drawWorld() {
     for (const p of puffs) { g.globalAlpha = clamp((1 - p.age / p.life) * p.alpha, 0, 1); g.fillStyle = p.color; circle(p.x, p.y, p.r * (1 + p.age * p.grow)); g.fill(); }
     g.globalAlpha = 1;
+    if (way) drawWay(stage());
     if (mode === 'nap') napCloudDraw(napCloud[0], napCloud[1]);
     if (crate) drawCrate(crate, true);
     if (mode === 'banner') drawBanner();
@@ -340,10 +366,13 @@
     g.restore();
     if (behind) clouds.forEach(c => drawCloud(c[0], c[1], c[2]));
     if (mode === 'out') drawWalker(x + 32 * u * k, y + 10 * u * k);
-    if (carrying && mode === 'cruise') {
+    if (carrying && (mode === 'cruise' || mode === 'route')) {
       const sw = sin(t * 3) * 4 * u;
       g.strokeStyle = NAVY; g.lineWidth = 1.2 * u; line(x, y + 8 * u, x + sw, y + 20 * u);
-      drawCrate({ x: x + sw - 7 * u, y: y + 20 * u, w: 14 * u, h: 12 * u }, false);
+      if (way && way.src && photo.src === way.src && photo.complete && photo.naturalWidth) {      // what is flying right now, like a photo on a string
+        const l = x + sw - 17 * u, tp = y + 20 * u, w = 30 * u, h = 22 * u, s = Math.min(photo.naturalWidth / w, photo.naturalHeight / h);
+        g.fillStyle = WHITE; rr(l, tp, l + 34 * u, tp + 26 * u, 4 * u); g.fill(); g.drawImage(photo, (photo.naturalWidth - w * s) / 2, (photo.naturalHeight - h * s) / 2, w * s, h * s, l + 2 * u, tp + 2 * u, w, h);
+      } else drawCrate({ x: x + sw - 7 * u, y: y + 20 * u, w: 14 * u, h: 12 * u }, false);
     }
     for (const b of bits) {
       const al = clamp(1 - b.age / b.life, 0, 1);

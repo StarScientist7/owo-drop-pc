@@ -23,6 +23,7 @@ main{padding:16px;max-width:560px;margin:0 auto;display:flex;flex-direction:colu
 </style></head><body>
 <div class="hero"><b class="l">OWO DROP</b><p id="hi">Connecting…</p></div>
 <main>
+<button class="btn" id="again" onclick="location.reload()" hidden>Ask again</button>
 <a class="btn" id="all" href="/all.zip" hidden>Download all</a>
 <div class="list" id="list" hidden></div>
 <p class="keep" id="keep" hidden>Browser says a file "can't be downloaded securely"? Tap <b>Keep</b>. It's coming from the <span class="dev">phone</span> next to you, not the internet.</p>
@@ -65,8 +66,13 @@ function party(j){
   if(g.childElementCount!==n) g.innerHTML=a.slice().reverse().map(p=>'<a href="/a/'+p.id+'" download="'+esc(p.name)+'"><img loading="lazy" src="/at/'+p.id+'" alt="" onerror="this.remove()"></a>').join('');
 }
 function poll(){ fetch('/api/info').then(r=>r.json()).then(j=>{ if(j.mode==='party') party(j); }).catch(()=>{}); }
-fetch('/api/info').then(r=>r.json()).then(j=>{
-  setup(j.kind, j.pc);
+let first=true, waiting=false;
+function load(){ fetch('/api/info',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{
+  if(first) setup(j.kind, j.pc); first=false;
+  // the phone asks its person "Let them in?" before it shows anything
+  waiting=j.mode==='wait'; $('upl').hidden=waiting||j.mode==='no'; $('again').hidden=j.mode!=='no';
+  if(waiting){ $('hi').innerHTML='Almost in! <b>'+esc(j.name)+'</b> just has to tap <b>Let them in</b>.'; setTimeout(load,1200); return; }
+  if(j.mode==='no'){ $('hi').innerHTML='<b>'+esc(j.name)+'</b> said not now.'; return; }
   if(j.mode==='party'){ party(j); setInterval(poll,4000); return; }
   const n=j.files.length, who=esc(j.name);
   if(j.mode==='catch'||!n){ $('hi').innerHTML='Send files to <b>'+who+'</b>. They tap yes, and it lands. No data used.'; $('upt').textContent='Send to '+j.name; return; }
@@ -76,7 +82,8 @@ fetch('/api/info').then(r=>r.json()).then(j=>{
   $('list').hidden=false; $('keep').hidden=false;
   $('list').innerHTML=j.files.map((f,i)=>'<div class="row">'+(/^(image|video)\//.test(f.mime)?'<img class="th" src="/t/'+i+'" alt="" onerror="this.removeAttribute(\'src\')">':'<div class="th"></div>')+
     '<div class="nm"><div>'+esc(f.name)+'</div><small>'+sz(f.size)+'</small></div><a href="/f/'+i+'" download>Save</a></div>').join('');
-}).catch(()=>{ setup(); $('hi').textContent='Lost the drop. Are you still on its Wi-Fi?'; });
+}).catch(()=>{ if(first) setup(); first=false; $('hi').textContent='Lost the drop. Are you still on its Wi-Fi?'; if(waiting) setTimeout(load,2500); }); }
+load();
 function guess(){const u=navigator.userAgent;return /iPhone/.test(u)?'an iPhone':/iPad/.test(u)?'an iPad':/Android/.test(u)?'an Android phone':'a laptop';}
 $('u').onchange=async()=>{
   const fs=[...$('u').files]; if(!fs.length) return;

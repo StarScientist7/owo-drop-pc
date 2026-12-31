@@ -14,6 +14,7 @@ body { background: linear-gradient(180deg, var(--sky1), var(--sky2) 55%, var(--s
 @keyframes drift { from { transform: translateX(-200px); } to { transform: translateX(110vw); } }
 .star { position: absolute; width: 2px; height: 2px; background: #fff; border-radius: 50%; opacity: 0; }
 .night .star { opacity: .7; }
+#hills, #parcels { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; } #parcels { z-index: 1; }
 #pilot { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 main { position: relative; z-index: 2; max-width: 760px; margin: 0 auto; padding: 26px 26px 18px; min-height: 100%; display: flex; flex-direction: column; }
 /* slim scrollbars in DROP's colours (Windows draws plain grey ones otherwise) */
@@ -69,6 +70,18 @@ h1 small { font-size: 15px; font-weight: 500; color: var(--rust); margin-left: 4
 #histRow.on { display: flex; } #histRow svg { width: 19px; height: 19px; flex: none; } #histRow b { font-size: 16px; }
 #histRow span { flex: 1; min-width: 0; text-align: right; font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #histRow em { font-style: normal; font-size: 22px; color: var(--orange); }
 #side #many { margin: 0 0 8px; display: none; } #side #many.on { display: flex; }
+#flow { grid-column: 1 / -1; min-width: 0; margin-top: -8px; }
+/* a wide window: files fly beside the radar, nothing to scroll to. The sky above is the trip, the field below is what landed */
+@media (min-width: 1180px) {
+  main { transition: max-width .55s cubic-bezier(.3, 1.2, .4, 1); padding-bottom: 150px; box-sizing: border-box; }
+  main.busy { max-width: 1290px; }
+  .busy #deck { grid-template-columns: 340px minmax(230px, 1fr) minmax(380px, 480px); gap: 30px; }
+  .busy #flow { grid-column: auto; margin-top: 0; animation: slide .5s cubic-bezier(.3, 1.3, .4, 1); }
+  .busy #pace { margin-top: 0; } .busy #pace + #list { margin-top: 0; } .busy #pace.on + #list { margin-top: 14px; }
+  .busy #list { max-height: calc(100vh - clamp(76px, 19vh, 190px) - 310px); min-height: 90px; overflow-y: auto; }
+}
+@keyframes slide { from { opacity: 0; transform: translateX(40px); } }
+@media (prefers-reduced-motion: reduce) { main { transition: none !important; } #flow { animation: none !important; } }
 @media (max-width: 719px) { #deck { grid-template-columns: 1fr; gap: 14px; } #phones { max-width: 340px; margin: 0 auto; } #side h2, #who { text-align: center; } }
 @media (prefers-reduced-motion: reduce) { #beam, .blip .disc::before, .blip.new { animation: none; } #beam { transform: rotate(300deg); } .blip .disc::before { opacity: .3; } }
 /* HISTORY: everything caught and dropped, over the whole window */
@@ -85,19 +98,25 @@ h1 small { font-size: 15px; font-weight: 500; color: var(--rust); margin-left: 4
 #histL { flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px; } #histL > div { max-width: 760px; margin: 0 auto; padding: 0 26px; }
 .g { display: flex; align-items: center; gap: 7px; padding: 14px 4px 6px; font-size: 13.5px; font-weight: 600; } .g i { font-style: normal; color: var(--good); } .g.out i { color: var(--rust); } .night .g.out i { color: var(--orange); }
 .g span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .g small { font-weight: 400; color: var(--ink2); font-size: 12.5px; }
-.h { display: flex; align-items: center; margin-bottom: 6px; padding-left: 10px; min-height: 60px; background: var(--card); border: 1px solid var(--edge); border-radius: 18px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 60px; }
-.h .pic { width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .5px; background-size: cover; background-position: center; }
+.h { position: relative; overflow: hidden; display: flex; align-items: center; margin-bottom: 6px; padding-left: 10px; min-height: 60px; background: var(--card); border: 1px solid var(--edge); border-radius: 18px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 60px; }
 .h .nm { flex: 1; min-width: 0; padding: 0 12px; } .h .nm b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .h .nm small { color: var(--ink2); font-size: 12.5px; }
 .h .tk { align-self: stretch; width: 58px; padding: 0; background: none; display: grid; place-items: center; border-radius: 18px; }      /* the whole right end ticks: a near miss must not open the file */
 .h .tk i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--ink2); color: transparent; font-style: normal; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
-.h.on .tk i { background: var(--rust); border-color: var(--rust); color: #fff; } .h.gone { opacity: .55; } .h.gone .tk { visibility: hidden; }
+.h.pics .tk i { border-color: #fff; background: #14324a40; } .h.on .tk i { background: var(--rust); border-color: var(--rust); color: #fff; } .h.gone { opacity: .55; } .h.gone .tk { visibility: hidden; }
 #histN { text-align: center; color: var(--ink2); padding: 60px 20px !important; font-size: 15px; } #histN:empty { display: none; }
 #hist .foot { display: flex; align-items: center; gap: 12px; padding-top: 10px; padding-bottom: 16px; } #histGo { flex: 1; padding: 12px; font-size: 16px; font-weight: 600; background: var(--rust); color: #fff; } #histGo:disabled { opacity: .5; cursor: default; }
 #histX { background: none; color: var(--ink2); font-size: 13.5px; padding: 8px; }
-#list { margin-top: 16px; background: var(--card); border: 1px solid var(--edge); border-radius: 22px; padding: 8px 16px; flex: 0 0 auto; }
+#list { margin-top: 16px; background: var(--card); border: 1px solid var(--edge); border-radius: 22px; padding: 4px 10px; flex: 0 0 auto; }
 #list:empty { display: none; }
-.x { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--bar); }
-.x:last-child { border: 0; }
+#pace { display: none; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 12px 20px; border-radius: 22px; color: #fff; background: linear-gradient(120deg, #1d5fa8, #2f7fd0); border: 1px solid #ffffff40; }
+#pace.on { display: flex; } #pace b { font-size: 25px; font-weight: 700; } #pace span { font-size: 17px; font-weight: 600; text-align: right; }
+.x { position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 14px; margin: 6px 0; border: 1px solid var(--edge); border-radius: 16px; background: var(--card); overflow: hidden; }
+.x > * , .h > * { position: relative; z-index: 1; }
+/* a tile that stands for a file wears its picture: faint at the words, full at the far right (same as on the phone) */
+.art { position: absolute !important; z-index: 0 !important; inset: 0 0 0 auto; width: min(44%, 250px); background-size: cover; background-position: center 40%; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #00000026 25%, #00000073 50%, #000000e6 80%, #000); mask-image: linear-gradient(90deg, #0000, #00000026 25%, #00000073 50%, #000000e6 80%, #000); }
+.art.glow { -webkit-mask-image: linear-gradient(90deg, #0000, #0000004d); mask-image: linear-gradient(90deg, #0000, #0000004d); }
+.sign { width: 46px; height: 46px; flex: none; }
 .x .n { flex: 1; min-width: 0; }
 .x .n b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .x .n small { color: var(--ink2); }
@@ -245,8 +264,8 @@ button.go { background: var(--navy); color: var(--sky2); }
       <div id="shareStrip" onclick="shareOpen()"><span id="shareStripT"></span><b>Show link ›</b></div>
       <button id="histRow" onclick="histOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg><b>History</b><span id="histLine"></span><em>›</em></button>
     </div>
+    <div id="flow"><div id="pace"><b id="paceS"></b><span id="paceL"></span></div><div id="list"></div></div>
   </div>
-  <div id="list"></div>
 
 </main>
 <div id="hist" role="dialog" aria-label="History">
@@ -264,6 +283,7 @@ button.go { background: var(--navy); color: var(--sky2); }
   <div class="item"><div class="k">SKY</div><div class="seg" id="sky-pick" role="radiogroup" aria-label="Sky"><button data-v="auto" title="Follow this computer's light or dark setting">System</button><button data-v="day" title="Always day flight">Day</button><button data-v="night" title="Always night flight">Night</button></div></div>
   <div class="item"><div class="k">SHARE ANONYMOUS COUNTS</div><div class="seg" id="share-pick" role="radiogroup" aria-label="Share anonymous counts"><button data-v="1">On</button><button data-v="0">Off</button></div><div class="v sharehint">Helps STAR see which apps people use. No names, no files, no messages.</div></div>
   <div class="item"><div class="k">FILES LAND IN</div><div class="v" id="where">Downloads › OWO DROP</div><button id="folder" onclick="pywebview.api.open_folder()">Open folder</button> <button id="folderPick" onclick="pickFolder()">Change…</button> <button id="folderBack" onclick="folderBack()" style="display:none">Reset</button></div>
+  <div class="item" id="fastRow"><div class="k">FAST LANE FOR BIG DROPS</div><div class="seg" id="fast-pick" role="radiogroup" aria-label="Fast lane for big drops"><button data-v="1">On</button><button data-v="0">Off</button></div><div class="v sharehint">Hops onto the phone's own Wi-Fi while a big drop flies, then comes back. No internet on this computer meanwhile.</div></div>
   <div class="item"><div class="k">INVITE FRIENDS</div>
     <div class="shelf"><img id="kPin" src="keepsake_pin.svg" alt="Silver Pin" title="Silver Pin: 5 friends"><img id="kCrown" src="keepsake_crown.svg" alt="Gold Crown" title="Gold Crown: 20 friends"><span class="ladder" id="ladder">Getting your code…</span></div>
     <div class="mycode" id="mycodeRow" style="display:none">Your code <b id="mycode"></b><button onclick="copyInvite()">Copy invite</button></div>
@@ -284,6 +304,9 @@ button.go { background: var(--navy); color: var(--sky2); }
   <div class="hint small">Same Wi-Fi only. Browser says "Not secure"? It's only this computer, on your own Wi-Fi. Only someone with this exact link gets in, and they can send files back too (you say yes first).</div>
   <div class="row"><button onclick="sharePick()">Change files</button><button onclick="$('#share').classList.remove('on')">Hide</button><button class="go" onclick="shareStop()">Stop dropping</button></div>
 </div></div>
+<div class="modal" id="hop" role="dialog" aria-label="Take the fast lane?"><div class="box"><h2>⚡ Take the fast lane?</h2>
+  <div class="hint">This computer can hop onto <b id="hopTo"></b>'s own Wi-Fi for this drop. That's usually well ahead of the router. No internet here until it lands, then you're back on your own Wi-Fi.</div>
+  <div class="row"><button onclick="hopSay(false)">Stay on this Wi-Fi</button><button class="go" onclick="hopSay(true)">Go fast</button></div><div class="hint">Asked once. Change it any time in ⚙.</div></div></div>
 <div class="modal" id="compose" role="dialog" aria-label="Send a note"><div class="box"><h2 id="composeT">Note</h2>
   <textarea id="composeX" placeholder="Type or paste anything: a link, a phone number, a shopping list…" maxlength="100000"></textarea>
   <div class="row"><span class="hint">Ctrl+Enter sends</span><button onclick="closeCompose()">Cancel</button><button class="go" onclick="sendNote()">Send</button></div></div></div>
@@ -325,6 +348,7 @@ button.go { background: var(--navy); color: var(--sky2); }
   <div class="row"><button class="skip" onclick="tourEnd()">Skip</button><button id="tipBack" onclick="tourGo(-1)">Back</button><button class="go" id="tipNext" onclick="tourGo(1)">Next</button></div></div>
 <div id="ask"><div class="box"><h2 id="askT"></h2><div id="askS" class="hint"></div><div class="files" id="askF"></div>
   <label class="trust" id="askTrustRow"><input type="checkbox" id="askTrust"><span>Trust <b id="askWho"></b><small>Next time, files from it land without this question. Undo any time in ⚙.</small></span></label>
+  <label class="trust" id="askHopRow"><input type="checkbox" id="askHop"><span>⚡ Take the fast lane<small>This computer hops onto the phone's own Wi-Fi for this drop, then comes back. No internet here until it lands.</small></span></label>
   <div class="row"><button onclick="answer(false)">No thanks</button><button class="go" id="askGo" onclick="answer(true)" title="Enter">Catch them</button></div>
   <div class="hint">Nothing lands without your yes.</div></div></div>
 <script>
@@ -383,6 +407,7 @@ function panel(on) { $('#panel').classList.toggle('on', on); $('#gear').classLis
 $('#gear').onclick = e => { e.stopPropagation(); panel(!$('#panel').classList.contains('on')); };
 addEventListener('mousedown', e => { if ($('#panel').classList.contains('on') && !e.target.closest('#panel, #gear')) panel(false); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#panel').classList.contains('on')) panel(false); });
+window.owoPicOf = async x => { try { return await pywebview.api.pic(x.id); } catch (e) { return null; } };   // ground.js: the photo on its parcel
 window.owoState = () => S;   // pilot.js: he carries a crate while files move
 
 function pickFolder() {
@@ -425,6 +450,8 @@ function noteMode(on) { noteOn = on; draw(); }
 /** files for these devices: the ones in hand, or ask for some */
 function give(ips) {
   if (!ips.length) return;
+  const flying = ips.some(ip => S.jobs[ip] && !S.jobs[ip].end);
+  if (S.held && flying) toast('Joined the queue. No need to ask again.');
   if (S.held) { const many = ips.length > 1; pywebview.api.send_held(ips).then(ok => { if (!ok) toast(many ? 'They just left. Your files are still in hand.' : 'That one just left. Your files are still in hand.'); }); picked.clear(); return; }
   pywebview.api.pick_and_send(ips);
 }
@@ -467,19 +494,23 @@ function drawRadar() {
   const any = S.peers.length > 0, many = picked.size > 1, h = S.held; if (any) aloneAt = Date.now();
   $('#many').classList.toggle('on', many && !noteOn); $('#manyN').textContent = `${picked.size} ticked`; $('#many .go').textContent = h ? 'Drop to them' : 'Choose files';
   $('#held').classList.toggle('on', !!h); if (h) $('#heldT').textContent = `${h.n} ${h.n === 1 ? 'file' : 'files'} in hand · ${mb(h.size)}`;
-  $('#radarT').textContent = noteOn ? 'Who gets the note?' : "Who's catching?";
+  const { fly, both } = flying();
+  $('#radarT').textContent = noteOn ? 'Who gets the note?' : both ? 'Busy skies!' : fly ? (fly.in ? 'Catching from ' : 'Dropping to ') + fly.peer : "Who's catching?";
   drawWho();
   if (!canNote()) noteOn = false;
   $('#noteAim').style.display = any && !h ? '' : 'none'; $('#noteAim').textContent = noteOn ? 'Never mind the note' : '✎ Send a note instead';
-  $('#jobs').innerHTML = Object.entries(S.jobs).map(([ip, j]) => `<div class="job"><span>${esc(j.stop && !j.end ? 'Stopping…' : j.text)}</span>${!j.end && !j.stop ? `<button data-stop="${esc(ip)}">Stop</button>` : ''}${j.end && j.left ? `<button data-again="${esc(ip)}">Try again ›</button>` : ''}</div>`).join('');
+  $('#jobs').innerHTML = Object.entries(S.jobs).map(([ip, j]) => `<div class="job"><span>${esc(j.stop && !j.end ? 'Stopping…' : !j.end && j.wait && Object.keys(S.jobs).length === 1 ? `${j.wait} to go` : j.text)}${j.next && !j.end && !j.stop ? ` <small>+${j.next} next in line</small>` : ''}</span>${!j.end && !j.stop ? `<button data-stop="${esc(ip)}">Stop</button>` : ''}${j.end && j.left ? `<button data-again="${esc(ip)}">Try again ›</button>` : ''}</div>`).join('');
   $('#jobs').querySelectorAll('[data-stop]').forEach(b => b.onclick = () => pywebview.api.stop_send(b.dataset.stop));
   $('#jobs').querySelectorAll('[data-again]').forEach(b => b.onclick = async () => { if (!await pywebview.api.again(b.dataset.again)) toast('Those files are no longer on this computer.'); });
   $('#histRow').classList.toggle('on', !!S.hist.line); $('#histLine').textContent = S.hist.line;
 }
+/** files are flying: "who's catching?" is answered. It comes back when there is something in hand for somebody */
+function flying() { const go = S.moving && !noteOn && !S.held ? S.xfers.filter(x => x.state === 'go') : []; return { fly: go[0], both: new Set(go.map(x => x.in + x.peer)).size > 1 }; }
 /** who is around, or plainly why nobody is */
 function drawWho() {
   if (!S) return; const any = S.peers.length > 0;
-  const t = !S.online ? "No Wi-Fi here, so the radar is blind. Join a Wi-Fi or a phone's hotspot. No data gets used."
+  const { fly, both } = flying();
+  const t = fly ? (both ? 'OWO has his wings full.' : fly.in ? 'Sit back. OWO is bringing them in.' : `Forgot one? Drop it on ${fly.peer} now. It joins the queue.`) : !S.online ? "No Wi-Fi here, so the radar is blind. Join a Wi-Fi or a phone's hotspot. No data gets used."
     : noteOn ? 'Click them, then type away.' : any ? (S.held ? 'Click who gets them.' : S.peers.length > 1 ? 'Click one to pick files, or drag files onto it. Tick ◯ for several.' : 'Click them to pick files, or drag files onto them.')
     : Date.now() - aloneAt > 12000 ? "Nobody yet. They need OWO DROP open, on this same Wi-Fi. Some shared Wi-Fi keeps devices apart: a phone's hotspot gets around that."
     : 'Looking around… they need OWO DROP open, on this same Wi-Fi.';
@@ -489,8 +520,27 @@ setInterval(drawWho, 2000);
 
 // ------------------------------------------------------------ History
 const HI = { all: null, way: 'All', tab: 'All', q: '', v: -1, on: false, rows: [], shown: 0, look: {}, want: new Set(), tick: new Set(), t: 0 };
-const TINT = { PIC: '#3d8bd9', VID: '#d9541a', MUS: '#8b5cf6', APP: '#2f9e6a', ZIP: '#b97e3c' };
-function badge(i) { const e = (i.n.match(/\.([a-z0-9]{1,4})$/i) || [])[1] || ''; const b = { Photos: 'PIC', Videos: 'VID', Music: 'MUS', Apps: 'APP' }[i.k] || (/^(zip|rar|7z|gz)$/i.test(e) ? 'ZIP' : e.toUpperCase() || 'FILE'); return [b, TINT[b] || '#5b6b8c']; }
+const TINT = { PIC: '#3d8bd9', VID: '#d9541a', MUS: '#8b5cf6', APP: '#2f9e6a', ZIP: '#b97e3c', PDF: '#d0383b' };
+[['#2456a6', 'DOC DOCX ODT RTF TXT MD'], ['#1e7f4f', 'XLS XLSX ODS CSV'], ['#c77700', 'PPT PPTX ODP']].forEach(([c, l]) => l.split(' ').forEach(e => TINT[e] = c));      // as in their office apps; same as kindOf on the phone
+function badge(i) { const e = (i.n.match(/\.([a-z0-9]{1,4})$/i) || [])[1] || ''; const b = { Photos: 'PIC', Videos: 'VID', Music: 'MUS', Apps: 'APP' }[i.k] || (/^(zip|rar|7z|gz)$/i.test(e) ? 'ZIP' : e.toUpperCase() || 'FILE'); return [b, TINT[b] || '#cb6e4b']; }
+/** OWO holds up the sign that says what kind of file it is. He rises from behind it as the file comes in: up 0..1 */
+function owoSign(b, tint, up = 1) {
+  const y = 15.5 + 14 * (1 - up), song = b === 'MUS';
+  return `<svg class="sign" viewBox="0 0 46 46" aria-hidden="true"><g transform="translate(23 ${y.toFixed(1)})"><circle r="13" fill="#fff" stroke="#14324a" stroke-opacity=".6" stroke-width="1.3"/>
+    <g fill="none" stroke="#14324a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="-3.4" cy="-.8" r="2.6"/><circle cx="5.4" cy="-.8" r="2.6"/><path d="M-4.7 4.1l2.9 2.7L1 4.1l2.9 2.7 2.8-2.7"/><path d="M-12.6-7.8h25.2" stroke-width="2.3"/></g>
+    <g fill="#8fd3ff" stroke="#14324a" stroke-width="1.7"><circle cx="-3.4" cy="-7.8" r="3.5"/><circle cx="5.4" cy="-7.8" r="3.5"/></g>
+    ${song ? `<path d="M-14.2-1a14.2 14.2 0 0 1 28.4 0" fill="none" stroke="${tint}" stroke-width="2.6"/><rect x="-17" y="-3" width="5.6" height="9.4" rx="2.6" fill="${tint}"/><rect x="11.4" y="-3" width="5.6" height="9.4" rx="2.6" fill="${tint}"/>` : ''}</g>
+    <rect x="1" y="24.5" width="44" height="20.5" rx="7" fill="${tint}"/><g fill="#fff" stroke="#14324a" stroke-opacity=".6" stroke-width=".9"><circle cx="9.5" cy="25" r="3"/><circle cx="36.5" cy="25" r="3"/></g>
+    <text x="23" y="38.8" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600" letter-spacing=".4">${esc(b)}</text></svg>`;
+}
+const PICS = {};      // pictures of files on the move, by transfer and whether it has landed
+function artOf(x) {
+  const [b, tint] = badge({ n: x.name, k: /\.(jpe?g|png|webp|heic|gif|bmp)$/i.test(x.name) ? 'Photos' : /\.(mp4|mkv|mov|3gp|webm|avi)$/i.test(x.name) ? 'Videos' : /\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(x.name) ? 'Music' : /\.apk$/i.test(x.name) ? 'Apps' : '' });
+  const key = x.id + (x.state === 'ok'); if (!(key in PICS) && (x.src || x.state === 'ok')) { PICS[key] = null; pywebview.api.pic(x.id).then(p => { PICS[key] = p; if (p) draw(); }).catch(() => {}); }
+  const up = x.state === 'fail' ? 0 : x.size > 0 ? Math.min(1, x.done / x.size) : +(x.state === 'ok');
+  const p = PICS[x.id + 'true'] || PICS[x.id + 'false'];
+  return `<i class="art${p ? '' : ' glow'}" style="opacity:${x.state === 'fail' ? .25 : (.28 + .72 * up).toFixed(2)};${p ? `background-image:url(${p})` : `background-color:${tint}`}"></i>${owoSign(b, tint, up)}`; }
+window.owoPic = () => { const x = S && S.xfers.find(x => x.state === 'go' && x.done > 0); return x && PICS[x.id + 'false']; };
 const dayOf = t => { const d = new Date(t); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); };
 function dayName(t) { const n = new Date(), y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1), d = dayOf(t);
   return d === dayOf(n) ? 'Today' : d === dayOf(y) ? 'Yesterday' : new Date(t).toLocaleDateString('en-GB', n - t < 300 * 864e5 ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }); }
@@ -529,14 +579,14 @@ function histMore() {      // a page at a time: 5,000 lines never hold the windo
   for (; HI.shown < end; HI.shown++) { const r = HI.rows[HI.shown], el = document.createElement('div');
     if (r.g) { el.className = 'g' + (r.o ? ' out' : ''); el.innerHTML = `<i>${r.o ? '↑' : '↓'}</i><span>${r.o ? 'To' : 'From'} ${esc(r.f)} · ${dayName(r.t)}</span><small>${r.n} ${r.n === 1 ? 'file' : 'files'} · ${mb(r.b)}</small>`; }
     else { const i = r.i, [b, c] = badge(i), nm = i.k === 'Apps' ? i.a : i.n; el.className = 'h'; el.dataset.i = i.i; el.r = r; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Open ' + nm); el.title = nm;
-      el.innerHTML = `<div class="pic" style="background-color:${c}">${esc(b)}</div><div class="nm"><b>${esc(nm)}</b><small></small></div><button class="tk" aria-label="Tick ${esc(nm)}"><i>✓</i></button>`; histMark(el); sees.observe(el); }
+      el.innerHTML = `<i class="art glow" style="background-color:${c}"></i>${owoSign(b, c)}<div class="nm"><b>${esc(nm)}</b><small></small></div><button class="tk" aria-label="Tick ${esc(nm)}"><i>✓</i></button>`; histMark(el); sees.observe(el); }
     part.appendChild(el); }
   $('#histR').appendChild(part);
 }
 function histMark(el) { const r = el.r, l = HI.look[r.i.i], gone = l && !l[0];
   el.querySelector('small').textContent = mb(r.p.reduce((a, i) => a + Math.max(0, i.b), 0)) + (r.p.length > 1 ? ` · ${r.p.length} parts` : '') + (gone ? ' · no longer where it was' : '');
   el.classList.toggle('gone', !!gone); el.classList.toggle('on', r.p.every(i => HI.tick.has(i.i)));
-  if (l && l[1]) { const p = el.querySelector('.pic'); if (!p.dataset.p) { p.dataset.p = 1; p.style.backgroundImage = `url(${l[1]})`; p.textContent = ''; } } }
+  if (l && l[1] && !el.classList.contains('pics')) { const p = el.querySelector('.art'); el.classList.add('pics'); p.classList.remove('glow'); p.style.backgroundColor = ''; p.style.backgroundImage = `url(${l[1]})`; } }
 let looking = false;
 async function histLook() {
   if (looking) return; looking = true;
@@ -569,10 +619,13 @@ function draw() {
   $('#me').textContent = 'This computer: ' + S.name;
   $('#where').textContent = S.folder; $('#ver').textContent = 'OWO DROP for PC ' + (S.version || '');
   drawRadar();
+  $('main').classList.toggle('busy', S.moving || S.xfers.length > 0);
+  const top = $('#list').scrollTop;
   $('#list').innerHTML = S.xfers.map(x => { const pct = x.size > 0 ? Math.min(100, x.done * 100 / x.size) : (x.state === 'ok' ? 100 : 0);
     const what = x.state === 'ok' ? (x.in ? 'Landed' : 'Dropped') : x.state === 'fail' ? 'Didn\'t make it' : mb(x.done) + ' of ' + mb(x.size);
     if (x.note != null) return `<div class="x ok"><div class="n"><b>✉ Note ${x.in ? 'from' : 'to'} ${esc(x.peer)}</b><span class="note">${esc(x.note.split('\n')[0])}</span></div>${link(x.note) ? `<button data-link="${esc(link(x.note))}">Open link</button>` : ''}<button data-copy="${esc(x.id)}">Copy</button></div>`;
-    return `<div class="x ${x.state}"><div class="n"><b>${x.in ? '↓' : '↑'} ${esc(x.name)}</b><small>${x.in ? 'from' : 'to'} ${esc(x.peer)} · ${what}</small><div class="bar"><i style="width:${pct}%"></i></div></div>${x.in && x.state === 'ok' ? `<button data-p="${esc(x.path)}">Open</button>` : ''}</div>`; }).join('');
+    return `<div class="x ${x.state}">${artOf(x)}<div class="n"><b>${x.in ? '↓' : '↑'} ${esc(x.name)}</b><small>${x.in ? 'from' : 'to'} ${esc(x.peer)} · ${what}</small><div class="bar"><i style="width:${pct}%"></i></div></div>${x.in && x.state === 'ok' ? `<button data-p="${esc(x.path)}">Open</button>` : ''}</div>`; }).join('');
+  $('#list').scrollTop = top;
   $('#list').querySelectorAll('button[data-p]').forEach(b => b.onclick = () => pywebview.api.open_file(b.dataset.p));
   $('#list').querySelectorAll('button[data-link]').forEach(b => b.onclick = () => pywebview.api.open_link(b.dataset.link));
   $('#list').querySelectorAll('button[data-copy]').forEach(b => b.onclick = () => { const x = S.xfers.find(q => q.id === b.dataset.copy); if (x) copy(x.note); });
@@ -588,7 +641,7 @@ function draw() {
     $('#askS').textContent = note ? `${o.text.length} ${o.text.length === 1 ? 'character' : 'characters'} · straight over your Wi-Fi` : mb(o.files.reduce((a, f) => a + Math.max(0, f.size), 0)) + ' · straight over your Wi-Fi';
     $('#askF').innerHTML = note ? '' : o.files.slice(0, 8).map(f => '• ' + esc(f.name)).join('<br>') + (o.files.length > 8 ? `<br>…and ${o.files.length - 8} more` : '');
     $('#askGo').textContent = note ? 'Show it' : 'Catch them';
-    $('#askWho').textContent = o.from; $('#askTrust').checked = false; $('#askTrustRow').style.display = o.pid ? '' : 'none';
+    $('#askWho').textContent = o.from; $('#askTrust').checked = false; $('#askTrustRow').style.display = o.pid ? '' : 'none'; $('#askHop').checked = S.fast === true; $('#askHopRow').style.display = o.hop ? '' : 'none';
     $('#ask').classList.add('on');
   } else if (!o) { $('#ask').classList.remove('on'); offerShown = null; }
   // trusted phones, in the settings panel
@@ -618,12 +671,19 @@ function view(x) {
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#view').classList.contains('on')) $('#view').classList.remove('on'); });
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 5000); }
-function answer(yes) { if (S && S.offer) pywebview.api.answer(S.offer.id, yes, yes && $('#askTrust').checked); $('#ask').classList.remove('on'); }
+function answer(yes) { if (S && S.offer) pywebview.api.answer(S.offer.id, yes, yes && $('#askTrust').checked, yes && $('#askHop').checked); $('#ask').classList.remove('on'); }
 addEventListener('keydown', e => { if (!$('#ask').classList.contains('on') || e.target === $('#composeX')) return;      // keys typed into a note are never an answer
   if (e.key === 'Enter') answer(true); if (e.key === 'Escape') answer(false); });
 ['dragenter', 'dragover'].forEach(k => document.addEventListener(k, e => e.preventDefault()));      // enter too: on a quick drop WebKit asks only then, and a no opens the file in place of the app
 document.addEventListener('drop', e => { e.preventDefault(); dropIp = ipOf(e.target); setTimeout(() => { over = null; document.querySelectorAll('.over').forEach(q => q.classList.remove('over')); draw(); }, 300); });
-async function poll() { try { const s = await pywebview.api.state(); if (s.ver !== ver || !S) { S = s; ver = s.ver; draw(); } else { S = s; histTick(); } } catch (e) {} setTimeout(poll, 500); }
+function hopSay(yes) { pywebview.api.hop_answer(yes); $('#hop').classList.remove('on'); }
+document.querySelectorAll('#fast-pick button').forEach(b => b.onclick = () => pywebview.api.hop_answer(b.dataset.v === '1'));
+function drawHop() { $('#hopTo').textContent = S.hopAsk || ''; $('#hop').classList.toggle('on', !!S.hopAsk); $('#fastRow').style.display = S.canHop ? '' : 'none';
+  document.querySelectorAll('#fast-pick button').forEach(b => { const on = S.fast != null && (b.dataset.v === '1') === S.fast; b.classList.toggle('on', on); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', on); }); }
+/** how fast, and how long still. Every look counts, also when nothing moved: that is when you want to know */
+function drawPace() { $('#pace').classList.toggle('on', !!S.moving); if (!S.moving) return;
+  $('#paceS').textContent = S.speed >= 1048576 ? (S.speed / 1048576).toFixed(1) + ' MB/s' : Math.round(S.speed / 1024) + ' KB/s'; $('#paceL').textContent = S.left; }
+async function poll() { try { const s = await pywebview.api.state(); if (s.ver !== ver || !S) { S = s; ver = s.ver; draw(); } else { S = s; histTick(); } drawPace(); drawHop(); } catch (e) {} setTimeout(poll, 500); }
 addEventListener('pywebviewready', poll);
 // ------------------------------------------------------------ OWO says sorry after a crash (once)
 addEventListener('pywebviewready', async () => { try { if (await pywebview.api.crashed()) setTimeout(() => $('#oops').classList.add('on'), 1200); } catch (e) {} });
@@ -631,12 +691,12 @@ addEventListener('pywebviewready', async () => { try { if (await pywebview.api.c
 // ------------------------------------------------------------ What's new (once after an update)
 // STAR's rule: at most 5 items, at most 2 jokes (the share line + one more); data jokes only where data costs money.
 // Update FOR and ITEMS with every release.
-const WHATS = { for: '1.2', items: () => [
-  ['A radar for your devices', 'Phones and computers on your Wi-Fi pop up around yours. Click one, or drop files right on it.'],
-  ['History', 'Everything you caught and dropped, sorted by who. Tick files to drop them again. The list never leaves this computer.'],
-  ['Stop and Try again', "Changed your mind? Stop. Wi-Fi sneezed? Try again picks up only what didn't land."],
-  ['Files go where you let go', 'A quick drag past one device can no longer end up on it, and Enter in a note is just a new line.'],
-  ['Know someone who emails photos to themselves?', 'There is a cure: ⚙, then Copy invite.'],
+const WHATS = { for: '1.2.1', items: () => [
+  ['A fast lane for big drops', "On Linux, this computer can hop onto the phone's own Wi-Fi while a big drop flies, then come back. Usually well ahead of the router. It asks first."],
+  ['Add more mid-flight', "Forgot one? Pick it while the others fly. It joins the queue and nobody is asked twice."],
+  ['A sky to fly in, a field to land on', "OWO flies the trip your files make, with the speed and time left. Caught files parachute onto a neat pile. Yes, you may watch. We do."],
+  ['Your settings stay put', "Windows could wipe them now and then: your folder, your trusted phones. Not any more."],
+  ['Phones that go quiet', "A phone that vanishes halfway? DROP stops waiting after 30 seconds and leaves no half files behind."],
 ].slice(0, 5) };
 async function newsTick() {
   let v = null; try { v = await pywebview.api.whatsnew_due(); } catch (e) { return; }
@@ -771,4 +831,5 @@ addEventListener('pywebviewready', async () => { try { if (!(await pywebview.api
 
 </script>
 <script src="pilot.js"></script>
+<script src="ground.js"></script>
 </body></html>

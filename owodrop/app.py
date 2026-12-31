@@ -9,7 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 class Api:
     def __init__(self, core): self._core, self._win, self._to = core, None, None
     def state(self): return self._core.state()
-    def answer(self, oid, yes, trust=False): self._core.answer(oid, bool(yes), bool(trust))
+    def answer(self, oid, yes, trust=False, hop=False): self._core.answer(oid, bool(yes), bool(trust), bool(hop))
+    def hop_answer(self, yes): self._core.hop_answer(bool(yes))      # also the switch in Settings
     def untrust(self, pid): self._core.untrust(str(pid))
     def whatsnew_due(self):
         """once per new version, never on a fresh install (the welcome and tour do that job); OWO_WHATSNEW=1 always shows it"""
@@ -76,6 +77,10 @@ class Api:
             h = self._core.history.get(i)
             if h: ok = os.path.isfile(h["p"]); out[i] = [ok, thumbs.thumb(h["p"]) if ok else None]
         return out
+    def pic(self, xid):
+        """a small picture of a file on the move: ours, or theirs once it has landed"""
+        x = next((x for x in self._core.xfers if x["id"] == xid), None); p = x and (x["src"] or (x["state"] == "ok" and x["path"]))
+        return thumbs.thumb(p) if p and os.path.isfile(p) else None
     def history_open(self, iid):
         h = self._core.history.get(iid)
         if not h or not os.path.isfile(h["p"]): return False
@@ -186,7 +191,7 @@ def main():
 
     icon = os.path.join(HERE, "ui", "icon.ico" if sys.platform.startswith("win") else "icon.png")   # Windows only takes .ico
     webview.start(ready, private_mode=True, icon=icon if os.path.exists(icon) else None)
-    core.history.close()
+    core.hang_up(); core.history.close()
 
 
 if __name__ == "__main__":

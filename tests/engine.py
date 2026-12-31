@@ -43,6 +43,17 @@ def yes(): until(lambda: c.state()["offer"]); c.answer(c.state()["offer"]["id"],
 threading.Thread(target=yes).start(); b1, b2 = os.urandom(400_000), os.urandom(50); r = N.drop([("pic.png", b1), ("../../evil.sh", b2)])
 ok("caught 2, checksum, no escape from the folder", r == [200, 200] and open(W + "/land/pic.png", "rb").read() == b1 and sorted(os.listdir(W + "/land")) == ["evil.sh", "pic.png"], (r, os.listdir(W + "/land")))
 ok("history has both, from Nope", [(i["n"], i["f"], i["o"]) for i in c.history.items[:2]] == [("evil.sh", "Nope", 0), ("pic.png", "Nope", 0)])
+# a phone that goes silent halfway: given up on, nothing left behind
+import socket
+def half(name, size, body):     # an accepted drop whose file has only partly arrived; the line stays open
+    threading.Thread(target=yes).start(); oid = N.req("POST", "/api/offer", json.dumps({"from": "Nope", "id": N.id, "files": [{"name": name, "size": size}]}).encode())[1]["id"]
+    until(lambda: c.offers[oid]["state"] == "yes"); k = socket.create_connection(("127.0.0.1", 48081), source_address=(N.ip, 0)); k.sendall(f"PUT /up/{oid}/0 HTTP/1.1\r\nContent-Length: {size}\r\n\r\n".encode() + body)
+    ok(name + " started", until(lambda: name + ".part" in os.listdir(W + "/land"), 3)); return k
+X = lambda n: next(x["state"] for x in c.xfers if x["name"] == n); parts = lambda: [n for n in os.listdir(W + "/land") if n.endswith(".part")]
+ok("the limit is 30 s", getattr(C, "SILENT", None) == 30); C.SILENT = 2
+k = half("silent.mp4", 5_000_000, b"x" * 600_000); t = time.time(); ok("silent phone: given up on, no .part", until(lambda: X("silent.mp4") == "fail" and not parts(), 6), (X("silent.mp4"), parts())); print("   took %.1f s" % (time.time() - t)); k.close()
+k = half("slow.bin", 60, b"y" * 10); [(time.sleep(1), k.sendall(b"y" * 10)) for _ in range(5)]; ok("slow but alive for 5 s: lands", until(lambda: X("slow.bin") == "ok", 3) and os.path.getsize(W + "/land/slow.bin") == 60, X("slow.bin")); k.close()
+C.SILENT = 30; k = half("closing.mp4", 5_000_000, b"x" * 600_000); t = time.time(); getattr(c, "hang_up", lambda: 0)(); ok("window closed halfway: no .part", not parts() and time.time() - t < 3, parts()); k.close()
 # a browser takes a shared file: whole, in two pieces, half only, and as a zip
 v = c.share_start([f[0], f[1]]); k = c.share["key"]
 def get(p, **h): x = http.client.HTTPConnection("127.0.0.1", 48081, source_address=("127.0.0.9", 0)); x.request("GET", p, headers={"Cookie": "owo=" + k, "User-Agent": "iPhone", **h}); r = x.getresponse(); d = r.read(); x.close(); return r.status, d
@@ -57,6 +68,28 @@ open(W + "/bad.json", "w").write('[{"i": "x"'); h = Hi.History(W + "/bad.json");
 h = Hi.History(W + "/big.json"); t = time.time(); [h.add(f"/x/{i}.jpg", f"{i}.jpg", 5, "Bright", i % 2) for i in range(5200)]; t1 = time.time() - t; h.save(); ok("5,200 files: capped at 5,000, newest first", len(h.items) == 5000 and h.items[0]["n"] == "5199.jpg", len(h.items)); print("   added in %.1f s, one line in %.4f s" % (t1, (lambda a: (h.line(), time.time() - a)[1])(time.time())))
 ok("line", h.line() == "5199.jpg from Bright"or h.line().endswith("from Bright") or "to Bright" in h.line(), h.line())
 z = Hi.History(W + "/z.json"); [z.add(f"/x/{n}", n, 5, "Bright", False) for n in ("Wh+a.apk", "Wh.apk", "Wh+b.apk")]; ok("app parts are one app", z.line() == "Wh from Bright", z.line()); z.clear(); ok("cleared: file gone", not os.path.exists(W + "/z.json") and z.line() == "")
+# speed and time left, on a clock of our own: 100 files of 1 MB at 2 MB/s
+p, MB = C.Pace(), 1 << 20; f = lambda d, s="go", i="a", n=100: {"id": i, "done": d * MB, "size": n * MB, "state": s}
+r = [p.look([f(k)], 0, k / 2) for k in range(41)]; ok("speed is right", abs(r[-1][0] - 2 * MB) < 1, r[-1]); ok("quiet for the first 3 s", all(not x[1] for x in r[:6])); ok("time left: 60 MB at 2 MB/s", r[-1][1] == "30 s left", r[-1])
+ok("files waiting their turn count", p.look([f(41)], 599 * MB, 20.5)[1].startswith("6 min"), p.calm); ok("...in minutes", C.Pace.look(p, [f(42)], 662 * MB, 21)[1] == "6 min left", p.calm)
+ok("stuck says so", p.look([f(42)], 0, 28)[1] == "Not moving…"); ok("nothing moving, nothing said", p.look([f(100, "ok")], 0, 40) == (0, ""))
+ok("time in words", [C.words(s) for s in (2, 12, 55, 56, 61, 3600, 5400, 9e4)] == ["Almost there", "15 s left", "55 s left", "1 min left", "2 min left", "1 h left", "1 h 30 min left", "Over a day left"])
+# settings.json busy for a moment, as Windows does: nothing else in it may get lost
+import builtins
+real_open, real_replace, real_platform = builtins.open, os.replace, sys.platform; busy = [0, 0]
+def o2(f, *a, **k):
+    if f == C.CONF and busy[0]: busy[0] -= 1; raise PermissionError(13, "Permission denied")
+    return real_open(f, *a, **k)
+def r2(a, b):
+    if b == C.CONF and busy[1]: busy[1] -= 1; raise PermissionError(13, "Access is denied")
+    return real_replace(a, b)
+C.save_setting("trusted", {"p": {"key": "k"}}); C.save_setting("share", False); before = C.settings(); builtins.open, os.replace, sys.platform = o2, r2, "win32"
+busy[:] = [3, 3]; C.save_setting("probe", 1); ok("busy settings file: waits, then saves, keeps the rest", C.settings() == {**before, "probe": 1}, C.settings().keys())
+busy[:] = [10**6, 0]
+try: C.save_setting("probe", 2); r = "saved"
+except PermissionError: r = "refused"
+busy[:] = [0, 0]; builtins.open, os.replace, sys.platform = real_open, real_replace, real_platform
+ok("file that stays blocked: left alone, nothing wiped", r == "refused" and C.settings() == {**before, "probe": 1}, (r, C.settings().keys()))
 import base64, io, thumbs
 try:
     from PIL import Image
