@@ -54,6 +54,7 @@ ok("the limit is 30 s", getattr(C, "SILENT", None) == 30); C.SILENT = 2
 k = half("silent.mp4", 5_000_000, b"x" * 600_000); t = time.time(); ok("silent phone: given up on, no .part", until(lambda: X("silent.mp4") == "fail" and not parts(), 6), (X("silent.mp4"), parts())); print("   took %.1f s" % (time.time() - t)); k.close()
 k = half("slow.bin", 60, b"y" * 10); [(time.sleep(1), k.sendall(b"y" * 10)) for _ in range(5)]; ok("slow but alive for 5 s: lands", until(lambda: X("slow.bin") == "ok", 3) and os.path.getsize(W + "/land/slow.bin") == 60, X("slow.bin")); k.close()
 C.SILENT = 30; k = half("closing.mp4", 5_000_000, b"x" * 600_000); t = time.time(); getattr(c, "hang_up", lambda: 0)(); ok("window closed halfway: no .part", not parts() and time.time() - t < 3, parts()); k.close()
+k = half("closing2.mp4", 5_000_000, b"x" * 600_000); how = C.socket.SHUT_RDWR; C.socket.SHUT_RDWR = 99; t = time.time(); c.hang_up(); C.socket.SHUT_RDWR = how; ok("the same when the cut wakes nobody (Windows)", not parts() and time.time() - t < 3, parts()); k.close()
 # a browser takes a shared file: whole, in two pieces, half only, and as a zip
 v = c.share_start([f[0], f[1]]); k = c.share["key"]
 def get(p, **h): x = http.client.HTTPConnection("127.0.0.1", 48081, source_address=("127.0.0.9", 0)); x.request("GET", p, headers={"Cookie": "owo=" + k, "User-Agent": "iPhone", **h}); r = x.getresponse(); d = r.read(); x.close(); return r.status, d

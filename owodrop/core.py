@@ -154,7 +154,7 @@ class Core:
         self.hop_ask = None               # the first time, the person is asked: {"to": name, "yes": None}
         self.lines = {}                   # drops on their way out, by address: what is picked meanwhile joins the queue
         self.sinks = {}                   # files being put together from pieces: (offer, n) -> sink
-        self.landing = set()              # connections with a file coming in right now
+        self.landing = {}                 # connections with a file coming in right now -> that file, open
         self.share = None                 # "Drop to any device": {key, files, t}; only a browser with the key's link gets in
 
     def changed(self): self.ver += 1
@@ -215,7 +215,10 @@ class Core:
             try: k.shutdown(socket.SHUT_RDWR)
             except OSError: pass
         t = time.time()
-        while self.landing and time.time() - t < 2: time.sleep(0.05)
+        while self.landing and time.time() - t < 0.5: time.sleep(0.05)
+        for out in list(self.landing.values()):                         # Windows: the cut wakes nobody, and an open file can't be removed
+            try: out.close(); os.remove(out.name)
+            except (OSError, AttributeError): pass
         for k in list(self.sinks): self._drop_sink(k)
         if self.way_back: road.back(self.way_back, self._keep_way)      # never leave them on a phone's Wi-Fi
 
@@ -455,9 +458,10 @@ class Core:
                 try: s = core._sink(o, i, f, size)
                 except OSError: s = None
                 if not s: self.close_connection = True; return self._send(410, {})
-                got = 0; self.connection.settimeout(SILENT); core.landing.add(self.connection)
+                got = 0; self.connection.settimeout(SILENT); core.landing[self.connection] = None
                 try:
                     with open(s["path"] + ".part", "r+b") as out:
+                        core.landing[self.connection] = out
                         out.seek(a)
                         while got < n and not s["over"]:
                             b = self.rfile.read(min(256 * 1024, n - got))
@@ -465,8 +469,8 @@ class Core:
                             out.write(b); got += len(b); s["t"] = time.time()
                             with core.lock: s["x"]["done"] += len(b)
                             core.changed()
-                except OSError: pass
-                finally: core.landing.discard(self.connection)
+                except (OSError, ValueError): pass      # ValueError: the window closed and took the file away
+                finally: core.landing.pop(self.connection, None)
                 if got < n or s["over"] or not core._piece_in(s, a, n):
                     with core.lock: s["x"]["done"] -= got          # it comes again, whole
                     self.close_connection = True
@@ -489,21 +493,22 @@ class Core:
                 path = unique(core.folder, f["name"])
                 x = core._xfer(os.path.basename(path), n, o["from"], True)
                 got = 0
-                self.connection.settimeout(SILENT); core.landing.add(self.connection)
+                self.connection.settimeout(SILENT); core.landing[self.connection] = None
                 try:
                     with open(path + ".part", "wb") as out:
+                        core.landing[self.connection] = out
                         while got < n:
                             b = self.rfile.read(min(256 * 1024, n - got))
                             if not b: break
                             out.write(b); got += len(b); x["done"] = got; core.changed()
-                except OSError: pass
+                except (OSError, ValueError): pass      # ValueError: the window closed and took the file away
                 if got == n:
-                    os.replace(path + ".part", path); core.landing.discard(self.connection); x.update(state="ok", path=path); core.history.add(path, os.path.basename(path), n, o["from"], False); core.changed()
+                    os.replace(path + ".part", path); core.landing.pop(self.connection, None); x.update(state="ok", path=path); core.history.add(path, os.path.basename(path), n, o["from"], False); core.changed()
                     core._whole(o)
                     return self._send(200, {"ok": True})
                 try: os.remove(path + ".part")
                 except OSError: pass
-                core.landing.discard(self.connection); self.close_connection = True
+                core.landing.pop(self.connection, None); self.close_connection = True
                 x["state"] = "fail"; core.changed()
                 try: self._send(500, {})
                 except OSError: pass                    # that phone is gone, nobody to tell
